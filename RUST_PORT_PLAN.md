@@ -148,11 +148,11 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | Step | What | Lines | Size | Depends on | Done |
 |---|---|---:|---:|---|---:|
 | **A** | **Groundwork** | | **19** | | |
-| A1 | Workspace, lints, CI | – | 1 | – | 0 |
-| A2 | Track pieces: enums, units, link tables, `Track` | 1,650 | 7 | A1 | 0 |
-| A3 | The map: arena, names and text, platforms, pictures, loading and saving | 1,700 | 7 | A2 | 0 |
-| A4 | Recording sessions from the TypeScript engine | – | 2 | – | 0 |
-| A5 | A real railway in a window, measured | – | 2 | A3 | 0 |
+| A1 | Workspace, lints, CI | – | 1 | – | yes |
+| A2 | Track pieces: enums, units, link tables, `Track` | 1,650 | 7 | A1 | yes |
+| A3 | The map: arena, names and text, platforms, pictures, loading and saving | 1,700 | 7 | A2 | yes |
+| A4 | Recording sessions from the TypeScript engine | – | 2 | – | yes |
+| A5 | A real railway in a window, measured | – | 2 | A3 | yes |
 | **B** | **Engine** | | **48** | | |
 | B1 | Timetable types, files, repeats and workings | 1,050 | 5 | A1 | 0 |
 | B2 | Timetable validation | 1,100 | 5 | B1, A3 | 0 |
@@ -223,6 +223,23 @@ Each phase is one PR where that is practical, and each step in it is one or more
 - Art stays sharp at in-between zooms, with no gaps between cells.
 
 If the map cannot be made good enough, only this crate is lost. The engine crates do not depend on GPUI.
+
+**What A5 showed** (2026-12-24, Apple M4, release build, 1400×900 at 2×).
+
+| CPU for a frame, median / 95th percentile | Lea Valley | Midland Main Line |
+|---|---:|---:|
+| Panning the whole railway | 0.59 / 0.67 ms | 1.20 / 1.43 ms |
+| Panning at 40 px cells | 0.10 / 0.26 ms | 0.12 / 0.21 ms |
+| Fast zoom sweep | 2.77 / 6.64 ms | 2.34 / 7.33 ms |
+
+- **Panning:** a 120 Hz frame allows 8.3 ms. On a real 60 Hz screen, frame callbacks held 16.7 ms with a longest gap of 21.4 ms. Three of 600 frames in the fastest zoom sweep went over 8.3 ms. **Nobody has tried a 120 Hz screen yet.**
+- **Still window:** draws no frames, and used 0.01 s of CPU in 15 s.
+- **Headcodes** turn in all eight directions, drawn as outlines from the bundled font.
+- **Art** has no gaps between cells. Diagonals pinch at the corners of cells, because the art itself only touches there.
+
+Nothing here says stop. Left to check by hand: panning at 120 Hz, trackpad pinch, and a side-by-side look with the web app.
+
+**Left for later:** pictures behind the map are loaded and saved but not drawn (D5). The font a label names is ignored, and every label uses Barlow. The nightly recordings run by hand until `rail-cli replay` exists (B12).
 
 ## B: Engine
 
