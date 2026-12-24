@@ -9,7 +9,7 @@ use smallvec::smallvec;
 use crate::{
     art::{ArtId, ArtLibrary, Palette, Rgb},
     cache::Cache,
-    camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, ZOOM_STEP, vec2},
+    camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, WorldRect, ZOOM_STEP, vec2},
     fonts, headcode,
     scene::MapScene,
 };
@@ -35,13 +35,21 @@ pub struct Painted {
     pub cache_bytes: usize,
 }
 
+/// What the next frame frames, once the canvas has a size.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Framing {
+    /// The railway's home view, if it has one.
+    Home,
+    Whole,
+}
+
 pub struct MapView {
     scene: Arc<MapScene>,
     art: Arc<ArtLibrary>,
     camera: Camera,
     /// Where the canvas was last painted, in window points.
     bounds: Bounds<Pixels>,
-    fit_pending: bool,
+    framing: Option<Framing>,
     drag: Option<Point<Pixels>>,
     cache: Cache<Key, Arc<RenderImage>>,
     palette: Option<Palette>,
@@ -56,7 +64,7 @@ impl MapView {
             camera: Camera::default(),
             bounds: Bounds::default(),
             // why: the viewport's size is only known once the canvas is laid out.
-            fit_pending: true,
+            framing: Some(Framing::Home),
             drag: None,
             cache: Cache::new(CACHE_BUDGET),
             palette: None,
@@ -72,22 +80,27 @@ impl MapView {
         self.bounds
     }
 
+    pub fn scene(&self) -> &MapScene {
+        &self.scene
+    }
+
     pub fn painted(&self) -> Painted {
         self.painted
     }
 
     pub fn set_scene(&mut self, scene: Arc<MapScene>, cx: &mut Context<Self>) {
         self.scene = scene;
+        self.framing = Some(Framing::Home);
         cx.notify();
     }
 
     pub fn set_camera(&mut self, camera: Camera, cx: &mut Context<Self>) {
-        self.fit_pending = false;
+        self.framing = None;
         self.change(|current, _| *current = camera, cx);
     }
 
     pub fn fit_to_view(&mut self, cx: &mut Context<Self>) {
-        self.fit_pending = true;
+        self.framing = Some(Framing::Whole);
         cx.notify();
     }
 
@@ -174,10 +187,20 @@ impl MapView {
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.bounds = bounds;
-        if self.fit_pending {
-            self.fit_pending = false;
+        if let Some(framing) = self.framing.take() {
             let viewport = self.viewport();
-            self.camera.fit(self.scene.bounds(), viewport);
+            match self.scene.home.filter(|_| framing == Framing::Home) {
+                Some(home) => self.camera.frame(
+                    WorldRect {
+                        left: home.left * CELL_SIZE,
+                        top: -home.top * CELL_SIZE,
+                        right: home.right * CELL_SIZE,
+                        bottom: -home.bottom * CELL_SIZE,
+                    },
+                    viewport,
+                ),
+                None => self.camera.fit(self.scene.bounds(), viewport),
+            }
         }
 
         let theme = cx.theme();

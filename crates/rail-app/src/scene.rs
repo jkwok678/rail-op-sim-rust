@@ -1,5 +1,9 @@
 //! What the map draws, as plain data. Positions are grid cells with +Y up.
 
+use std::collections::BTreeMap;
+
+use rail_core::map::HomeView;
+
 use crate::{
     art::{ArtId, Rgb},
     camera::CellRange,
@@ -45,6 +49,8 @@ pub struct MapScene {
     pub cells: Vec<SceneCell>,
     pub labels: Vec<SceneLabel>,
     pub headcodes: Vec<SceneHeadcode>,
+    /// The view the railway opens on; without one it opens fitted.
+    pub home: Option<HomeView>,
 }
 
 impl MapScene {
@@ -59,5 +65,22 @@ impl MapScene {
             ]
         });
         CellRange::containing(self.cells.iter().map(|cell| (cell.x, cell.y)).chain(labels))
+    }
+
+    /// The middle row of the cells in each column, left to right, which a close
+    /// scripted pan follows so that it stays over the railway.
+    pub fn path_across(&self) -> Vec<(f64, f64)> {
+        let mut columns = BTreeMap::<i32, Vec<i32>>::new();
+        for cell in &self.cells {
+            columns.entry(cell.x).or_default().push(cell.y);
+        }
+        columns
+            .into_iter()
+            .map(|(x, mut rows)| {
+                rows.sort_by_key(|&row| row);
+                let y = rows.get(rows.len() / 2).copied().unwrap_or_default();
+                (f64::from(x), f64::from(y))
+            })
+            .collect()
     }
 }

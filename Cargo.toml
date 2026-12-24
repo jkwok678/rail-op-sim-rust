@@ -13,8 +13,6 @@ publish = false
 
 [workspace.dependencies]
 rail-core = { path = "crates/rail-core" }
-rail-sim = { path = "crates/rail-sim" }
-rail-editor = { path = "crates/rail-editor" }
 
 ryu-js = "1.0.4"
 serde = { version = "1.0.230", features = ["derive", "rc"] }

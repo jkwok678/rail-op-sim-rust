@@ -1,14 +1,22 @@
 //! The desktop app.
 
-use std::{process::ExitCode, sync::Arc};
+use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use gpui_kit::{prelude::*, *};
-use rail_app::{art::ArtLibrary, demo, shell};
+use rail_app::{art::ArtLibrary, fps, railway::Source, shell};
 
 fn main() -> ExitCode {
-    let loaded = ArtLibrary::load().and_then(|art| Ok((demo::scene(&art)?, art)));
-    let (scene, art) = match loaded {
-        Ok((scene, art)) => (Arc::new(scene), Arc::new(art)),
+    let mut source = Source::Bundled;
+    let mut timed = false;
+    for argument in std::env::args_os().skip(1) {
+        if argument == "--fps" {
+            timed = true;
+        } else {
+            source = Source::File(PathBuf::from(argument));
+        }
+    }
+    let art = match ArtLibrary::load() {
+        Ok(art) => Arc::new(art),
         Err(error) => {
             eprintln!("rail-app: {error}");
             return ExitCode::FAILURE;
@@ -36,13 +44,20 @@ fn main() -> ExitCode {
                     cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("rail-op-sim".into()),
+                    title: Some(shell::APP_NAME.into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| shell::Shell::new(scene, art, window, cx))
+                cx.new(|cx| {
+                    let mut shell = shell::Shell::new(Arc::default(), art, window, cx);
+                    shell.open(source, window, cx);
+                    if timed {
+                        fps::run(shell.map().clone(), window, cx);
+                    }
+                    shell
+                })
             })
             .detach_and_log_err(cx);
             cx.activate(true);

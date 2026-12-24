@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, MouseButton, PinchEvent, ScrollDelta, ScrollEvent,
@@ -10,29 +10,82 @@ use gpui_kit::{
 };
 use rail_app::{
     art::{ArtLibrary, Rgb},
-    camera::{Camera, MAX_ZOOM, MIN_ZOOM, ZOOM_FACTOR, ZOOM_STEP, vec2},
+    camera::{CELL_SIZE, Camera, MAX_ZOOM, MIN_ZOOM, ZOOM_FACTOR, ZOOM_STEP, vec2},
     demo, headcode,
     map_view::{CACHE_BUDGET, MapView},
+    railway::Source,
+    scene::MapScene,
     shell::{self, Shell},
 };
+use rail_core::map::{HomeView, RailMap};
 
-fn open(cx: &mut TestAppContext) -> (Entity<MapView>, &mut VisualTestContext) {
+fn window(
+    cx: &mut TestAppContext,
+    scene: impl FnOnce(&ArtLibrary) -> MapScene,
+) -> (Entity<Shell>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         shell::init(cx).unwrap();
     });
     let art = Arc::new(ArtLibrary::load().unwrap());
-    let scene = Arc::new(demo::scene(&art).unwrap());
+    let scene = Arc::new(scene(&art));
     let built = Rc::new(RefCell::new(None));
     let out = built.clone();
     let (_, cx) = cx.add_window_view(move |window, cx| {
         let shell = cx.new(|cx| Shell::new(scene, art, window, cx));
-        *out.borrow_mut() = Some(shell.read(cx).map().clone());
+        *out.borrow_mut() = Some(shell.clone());
         base::Root::new(shell, window, cx)
     });
-    let map = built.borrow_mut().take().unwrap();
+    let shell = built.borrow_mut().take().unwrap();
     frame(cx);
+    (shell, cx)
+}
+
+fn open(cx: &mut TestAppContext) -> (Entity<MapView>, &mut VisualTestContext) {
+    let (shell, cx) = window(cx, |art| demo::scene(art).unwrap());
+    let map = cx.read(|cx| shell.read(cx).map().clone());
     (map, cx)
+}
+
+/// A window that has opened a railway as the app does.
+fn open_railway(
+    cx: &mut TestAppContext,
+    source: Source,
+) -> (Entity<Shell>, Entity<MapView>, &mut VisualTestContext) {
+    let (shell, cx) = window(cx, |_| MapScene::default());
+    load(&shell, source, cx);
+    let map = cx.read(|cx| shell.read(cx).map().clone());
+    (shell, map, cx)
+}
+
+fn load(shell: &Entity<Shell>, source: Source, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open(source, window, cx));
+    });
+    frame(cx);
+}
+
+fn test_data(file: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../test-data")
+        .join(file)
+}
+
+/// A file that is removed when the test ends.
+struct TempFile(PathBuf);
+
+impl TempFile {
+    fn new(name: &str, text: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("rail-app-{}-{name}", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 fn frame(cx: &mut VisualTestContext) {
@@ -185,4 +238,130 @@ fn a_turned_headcode_is_rasterised_with_ink_on_its_plate(cx: &mut TestAppContext
         assert!(count([220, 210, 200, 255]) > 200, "plate {direction}");
         assert!(count([42, 23, 15, 255]) > 30, "text {direction}");
     }
+}
+
+#[gpui_kit::test]
+fn a_real_railway_opens_fitted_and_pans_and_zooms(cx: &mut TestAppContext) {
+    let (shell, map, cx) = open_railway(cx, Source::Bundled);
+    assert_eq!(
+        cx.window_title().as_deref(),
+        Some("Lea Valley.railway.yaml \u{2014} rail-op-sim")
+    );
+    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    let fitted = camera(&map, cx);
+    let (painted, scene_cells) = cx.read(|cx| {
+        let map = map.read(cx);
+        (map.painted(), map.scene().cells.len())
+    });
+    assert!(fitted.zoom() > MIN_ZOOM, "{}", fitted.zoom());
+    assert_eq!(painted.cells, scene_cells, "the whole railway is in view");
+
+    let start = cx.read(|cx| map.read(cx).bounds().center());
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(start, MouseButton::Left, none);
+    cx.simulate_mouse_move(start + point(px(60.), px(20.)), MouseButton::Left, none);
+    cx.simulate_mouse_up(start + point(px(60.), px(20.)), MouseButton::Left, none);
+    assert!((camera(&map, cx).pan().x - fitted.pan().x - 60.0).abs() < 0.01);
+
+    for _ in 0..30 {
+        cx.simulate_keystrokes("=");
+    }
+    assert_eq!(camera(&map, cx).zoom(), MAX_ZOOM);
+    let close = cx.read(|cx| map.read(cx).painted());
+    assert!(close.cells > 0 && close.cells < painted.cells, "{close:?}");
+    assert!(close.cache_bytes <= CACHE_BUDGET);
+
+    cx.simulate_keystrokes("f");
+    assert_eq!(camera(&map, cx), fitted);
+}
+
+#[gpui_kit::test]
+fn a_still_window_draws_no_frames(cx: &mut TestAppContext) {
+    let (_, map, cx) = open_railway(cx, Source::Bundled);
+    let before = cx.read(|cx| map.read(cx).painted().frames);
+    for _ in 0..100 {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+    }
+    assert_eq!(cx.read(|cx| map.read(cx).painted().frames), before);
+}
+
+#[gpui_kit::test]
+fn a_bad_file_is_explained_and_the_railway_stays(cx: &mut TestAppContext) {
+    let (shell, map, cx) = open_railway(cx, Source::Bundled);
+    let title = cx.window_title();
+    let cells = cx.read(|cx| map.read(cx).scene().cells.len());
+    let bad = TempFile::new("bad.yaml", "version: 99\n");
+
+    load(&shell, Source::File(bad.0.clone()), cx);
+    let problem = cx.read(|cx| shell.read(cx).problem().map(str::to_owned));
+    let name = Source::File(bad.0.clone()).name();
+    assert_eq!(
+        problem,
+        Some(format!("{name}: Unsupported map version: 99 (expected 1)."))
+    );
+    assert_eq!(cx.window_title(), title);
+    assert_eq!(cx.read(|cx| map.read(cx).scene().cells.len()), cells);
+
+    load(
+        &shell,
+        Source::File(test_data("GB-Midland-Main-Line-South/railway.yaml")),
+        cx,
+    );
+    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    assert_eq!(
+        cx.window_title().as_deref(),
+        Some("railway.yaml \u{2014} rail-op-sim")
+    );
+    assert!(cx.read(|cx| map.read(cx).scene().cells.len()) > cells);
+}
+
+#[gpui_kit::test]
+fn the_open_key_and_button_ask_for_a_file_and_load_it(cx: &mut TestAppContext) {
+    let (shell, map, cx) = open_railway(cx, Source::Bundled);
+    let cells = cx.read(|cx| map.read(cx).scene().cells.len());
+
+    cx.simulate_keystrokes("secondary-o");
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.files && !options.directories && !options.multiple);
+        None
+    });
+    frame(cx);
+    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    assert_eq!(cx.read(|cx| map.read(cx).scene().cells.len()), cells);
+
+    cx.update(|window, cx| window.click("open", cx));
+    cx.run_until_parked();
+    cx.simulate_path_prompt_response(|_| {
+        Some(vec![test_data("GB-Midland-Main-Line-South/railway.yaml")])
+    });
+    frame(cx);
+    assert!(cx.read(|cx| map.read(cx).scene().cells.len()) > cells);
+}
+
+#[gpui_kit::test]
+fn a_railway_opens_on_its_home_view_and_f_shows_the_whole(cx: &mut TestAppContext) {
+    let text = std::fs::read_to_string(test_data("Lea Valley.railway.yaml")).unwrap();
+    let mut railway = RailMap::from_yaml(&text).unwrap();
+    railway.set_home(Some(HomeView {
+        left: 40.0,
+        bottom: -25.0,
+        right: 60.0,
+        top: -12.0,
+    }));
+    let file = TempFile::new("home.yaml", &railway.to_yaml().unwrap());
+    let (_, map, cx) = open_railway(cx, Source::File(file.0.clone()));
+
+    let home = camera(&map, cx);
+    let bounds = cx.read(|cx| map.read(cx).bounds());
+    let middle = home.screen_to_world(vec2(
+        f64::from(f32::from(bounds.size.width)) / 2.0,
+        f64::from(f32::from(bounds.size.height)) / 2.0,
+    ));
+    assert!((middle.x - 50.0 * CELL_SIZE).abs() < 1e-6, "{middle:?}");
+    assert!((middle.y - 18.5 * CELL_SIZE).abs() < 1e-6, "{middle:?}");
+
+    cx.simulate_keystrokes("f");
+    assert!(camera(&map, cx).zoom() < home.zoom());
 }

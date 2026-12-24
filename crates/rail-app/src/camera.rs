@@ -59,6 +59,27 @@ impl CellRange {
     }
 }
 
+/// A rectangle in world pixels, +Y down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorldRect {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+impl WorldRect {
+    /// The cells' outer edges, so track at the border is not cut in half.
+    pub fn around(cells: CellRange) -> Self {
+        Self {
+            left: (f64::from(cells.min_x) - 0.5) * CELL_SIZE,
+            top: (-f64::from(cells.max_y) - 0.5) * CELL_SIZE,
+            right: (f64::from(cells.max_x) + 0.5) * CELL_SIZE,
+            bottom: (-f64::from(cells.min_y) + 0.5) * CELL_SIZE,
+        }
+    }
+}
+
 /// A rectangle in whole device pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceRect {
@@ -167,21 +188,26 @@ impl Camera {
 
     /// Centres the railway, as large as the zoom limits allow.
     pub fn fit(&mut self, railway: Option<CellRange>, viewport: Vec2) {
-        let (left, top, right, bottom) = match railway {
-            Some(cells) => (
-                (f64::from(cells.min_x) - 0.5) * CELL_SIZE,
-                (-f64::from(cells.max_y) - 0.5) * CELL_SIZE,
-                (f64::from(cells.max_x) + 0.5) * CELL_SIZE,
-                (-f64::from(cells.min_y) + 0.5) * CELL_SIZE,
-            ),
-            None => (-FIT_EXTENT, -FIT_EXTENT, FIT_EXTENT, FIT_EXTENT),
-        };
-        let zoom = ((viewport.x - FIT_PADDING * 2.0) / (right - left))
-            .min((viewport.y - FIT_PADDING * 2.0) / (bottom - top));
+        let rect = railway.map_or(
+            WorldRect {
+                left: -FIT_EXTENT,
+                top: -FIT_EXTENT,
+                right: FIT_EXTENT,
+                bottom: FIT_EXTENT,
+            },
+            WorldRect::around,
+        );
+        self.frame(rect, viewport);
+    }
+
+    /// Centres a rectangle of the world, as large as the zoom limits allow.
+    pub fn frame(&mut self, rect: WorldRect, viewport: Vec2) {
+        let zoom = ((viewport.x - FIT_PADDING * 2.0) / (rect.right - rect.left).max(1.0))
+            .min((viewport.y - FIT_PADDING * 2.0) / (rect.bottom - rect.top).max(1.0));
         self.zoom = clamp_zoom(zoom);
         self.pan = vec2(
-            viewport.x / 2.0 - (left + right) / 2.0 * self.zoom,
-            viewport.y / 2.0 - (top + bottom) / 2.0 * self.zoom,
+            viewport.x / 2.0 - (rect.left + rect.right) / 2.0 * self.zoom,
+            viewport.y / 2.0 - (rect.top + rect.bottom) / 2.0 * self.zoom,
         );
     }
 

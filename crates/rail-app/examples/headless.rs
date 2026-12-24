@@ -1,7 +1,8 @@
 //! The window without a screen: saves a picture of it, or times its frames.
 //!
-//! cargo run -p rail-app --example headless -- --screenshot out.png [--gallery] [--zoom 1.1] [--at x,y] [--size 1200,800] [--scale 2] [--dark]
+//! cargo run -p rail-app --example headless -- --screenshot out.png [--gallery | --railway file] [--zoom 1.1] [--at x,y] [--size 1200,800] [--scale 2] [--dark]
 //! cargo run --release -p rail-app --example headless -- --bench 3000
+//! cargo run --release -p rail-app --example headless -- --bench "test-data/Lea Valley.railway.yaml"
 
 use rail_core::{
     enums::ParapetType,
@@ -9,6 +10,7 @@ use rail_core::{
 };
 use std::{
     error::Error,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -24,10 +26,11 @@ use gpui_kit::{
 };
 use rail_app::{
     art::{ArtLibrary, Rgb},
-    camera::{CELL_SIZE, Camera, vec2},
+    camera::{CELL_SIZE, Camera, MAX_ZOOM, MIN_ZOOM, vec2},
     demo,
     map_view::MapView,
     piece_art::{PieceArt, PieceFlags},
+    railway::Source,
     scene::{MapScene, SceneCell, SceneHeadcode},
     scene_builder::{self, Parapet, Piece, Place, Text},
     shell::{self, Shell},
@@ -37,7 +40,8 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 struct Options {
     screenshot: Option<String>,
-    bench: Option<usize>,
+    bench: Option<String>,
+    railway: Option<PathBuf>,
     zoom: Option<f64>,
     at: Option<(f64, f64)>,
     size: (f32, f32),
@@ -50,6 +54,7 @@ fn options() -> Result<Options> {
     let mut options = Options {
         screenshot: None,
         bench: None,
+        railway: None,
         zoom: None,
         at: None,
         size: (1200.0, 800.0),
@@ -71,7 +76,8 @@ fn options() -> Result<Options> {
         let pair = || value.split_once(',').ok_or("expected two numbers, a,b");
         match flag.as_str() {
             "--screenshot" => options.screenshot = Some(value.clone()),
-            "--bench" => options.bench = Some(value.parse()?),
+            "--bench" => options.bench = Some(value.clone()),
+            "--railway" => options.railway = Some(PathBuf::from(&value)),
             "--zoom" => options.zoom = Some(value.parse()?),
             "--scale" => options.scale = value.parse()?,
             "--at" => options.at = Some((pair()?.0.parse()?, pair()?.1.parse()?)),
@@ -85,6 +91,7 @@ fn options() -> Result<Options> {
 struct Headless {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
+    shell: Entity<Shell>,
     map: Entity<MapView>,
 }
 
@@ -105,21 +112,36 @@ impl Headless {
             Theme::change(mode, None, cx);
             shell::init(cx)
         })?;
-        let mut map = None;
+        let mut built = None;
         let window = cx.open_window(
             size(px(options.size.0), px(options.size.1)),
             |window, cx| {
                 let shell = cx.new(|cx| Shell::new(Arc::new(scene), art, window, cx));
-                map = Some(shell.read(cx).map().clone());
+                built = Some(shell.clone());
                 cx.new(|cx| base::Root::new(shell, window, cx))
             },
         )?;
         let window: AnyWindowHandle = window.into();
         cx.simulate_window_scale_factor_change(window, options.scale);
-        let map = map.ok_or("the window was not built")?;
-        let mut headless = Self { cx, window, map };
+        let shell: Entity<Shell> = built.ok_or("the window was not built")?;
+        let map = cx.update(|cx| shell.read(cx).map().clone());
+        let mut headless = Self {
+            cx,
+            window,
+            shell,
+            map,
+        };
         headless.frame()?;
         Ok(headless)
+    }
+
+    /// Opens a railway file as the app does, and draws what comes of it.
+    fn load(&mut self, path: PathBuf) -> Result<()> {
+        let shell = self.shell.clone();
+        self.cx.update_window(self.window, |_, window, cx| {
+            shell.update(cx, |shell, cx| shell.open(Source::File(path), window, cx));
+        })?;
+        self.frame()
     }
 
     fn frame(&mut self) -> Result<()> {
@@ -142,6 +164,11 @@ impl Headless {
                 map.set_camera(Camera::new(zoom, pan), cx);
             });
         });
+    }
+
+    fn camera(&mut self) -> Camera {
+        let map = self.map.clone();
+        self.cx.update(|cx| map.read(cx).camera())
     }
 }
 
@@ -290,10 +317,15 @@ fn gallery_scene(art: &ArtLibrary) -> Result<MapScene> {
 fn screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()> {
     let scene = if options.gallery {
         gallery_scene(&art)?
+    } else if options.railway.is_some() {
+        MapScene::default()
     } else {
         demo::scene(&art)?
     };
     let mut headless = Headless::open(scene, art, options)?;
+    if let Some(railway) = &options.railway {
+        headless.load(railway.clone())?;
+    }
     if let Some(zoom) = options.zoom {
         headless.look_at(zoom, options.at.unwrap_or((0.0, 0.0)));
         headless.frame()?;
@@ -301,10 +333,11 @@ fn screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()>
     let window = headless.window;
     headless.cx.capture_screenshot(window)?.save(path)?;
     let map = headless.map.clone();
-    let (zoom, painted) = headless
+    let (painted, bounds) = headless
         .cx
-        .update(|cx| (map.read(cx).camera().zoom(), map.read(cx).painted()));
-    println!("{path}: zoom {zoom:.3}, {painted:?}");
+        .update(|cx| (map.read(cx).painted(), map.read(cx).scene().bounds()));
+    let zoom = headless.camera().zoom();
+    println!("{path}: zoom {zoom:.3}, {painted:?}, {bounds:?}");
     Ok(())
 }
 
@@ -343,91 +376,159 @@ fn bench_scene(art: &ArtLibrary, cells: usize) -> Result<MapScene> {
     Ok(scene)
 }
 
-struct Timing {
-    median: Duration,
-    worst: Duration,
-}
+/// A 120 Hz screen's time for one frame.
+const BUDGET: Duration = Duration::from_micros(8333);
 
+/// Runs `step` for each frame, and reports the CPU time the frames took.
 fn time(
     headless: &mut Headless,
-    mut step: impl FnMut(&mut Headless, u32),
-) -> Result<(Timing, usize)> {
-    const FRAMES: u32 = 200;
+    name: &str,
+    frames: u32,
+    mut step: impl FnMut(&mut Headless, f64),
+) -> Result<()> {
     let map = headless.map.clone();
     let drawn = |headless: &mut Headless| headless.cx.update(|cx| map.read(cx).painted().frames);
     let before = drawn(headless);
     let mut times = Vec::new();
-    for i in 0..FRAMES {
+    let mut cells = Vec::new();
+    for i in 0..frames {
+        let along = f64::from(i) / f64::from(frames);
         // why: a test-mode GPUI draws as soon as an update ends, so the step is the frame.
         let start = Instant::now();
-        step(headless, i);
+        step(headless, along);
         times.push(start.elapsed());
+        cells.push(headless.cx.update(|cx| map.read(cx).painted().cells));
     }
-    let frames = drawn(headless) - before;
-    if frames != u64::from(FRAMES) {
-        return Err(format!("{frames} frames were drawn for {FRAMES} steps").into());
+    let drawn = drawn(headless) - before;
+    if drawn != u64::from(frames) {
+        return Err(format!("{name}: {drawn} frames were drawn for {frames} steps").into());
     }
+    let over = times.iter().filter(|&&time| time > BUDGET).count();
     times.sort();
-    let timing = Timing {
-        median: times.get(times.len() / 2).copied().unwrap_or_default(),
-        worst: times.last().copied().unwrap_or_default(),
+    cells.sort();
+    let at = |percent: usize| {
+        let index = (times.len() * percent / 100).min(times.len().saturating_sub(1));
+        times
+            .get(index)
+            .map_or(0.0, |time| time.as_secs_f64() * 1000.0)
     };
-    let cells = headless.cx.update(|cx| map.read(cx).painted().cells);
-    Ok((timing, cells))
+    println!(
+        "{name}: {frames} frames, {} cells painted (median), median {:.2} ms, 95th {:.2} ms, worst {:.2} ms, {over} over 8.33 ms",
+        cells.get(cells.len() / 2).copied().unwrap_or_default(),
+        at(50),
+        at(95),
+        at(100),
+    );
+    Ok(())
 }
 
-fn bench(art: Arc<ArtLibrary>, cells: usize, options: &Options) -> Result<()> {
-    let scene = bench_scene(&art, cells)?;
-    let mut headless = Headless::open(scene, art, options)?;
-    let side = (cells as f64).sqrt();
-    let middle = (side / 2.0, side / 2.0);
+fn bench(art: Arc<ArtLibrary>, what: &str, options: &Options) -> Result<()> {
+    let mut headless = match what.parse::<usize>() {
+        Ok(cells) => Headless::open(bench_scene(&art, cells)?, art, options)?,
+        Err(_) => {
+            let mut headless = Headless::open(MapScene::default(), art, options)?;
+            let start = Instant::now();
+            headless.load(PathBuf::from(what))?;
+            println!(
+                "opened and drew the first frame in {:.0} ms",
+                start.elapsed().as_secs_f64() * 1000.0
+            );
+            headless
+        }
+    };
+    let map = headless.map.clone();
+    let (bounds, path, count) = headless.cx.update(|cx| {
+        let scene = map.read(cx).scene();
+        (scene.bounds(), scene.path_across(), scene.cells.len())
+    });
+    let bounds = bounds.ok_or("there is nothing to draw")?;
     println!(
-        "{cells} cells, {}x{} points at scale {}",
+        "{what}: {count} cells drawn from, {bounds:?}, {}x{} points at scale {}",
         options.size.0, options.size.1, options.scale
     );
-    let report = |name: &str, (timing, painted): (Timing, usize)| {
-        println!(
-            "{name}: {painted} cells painted, median {:.2} ms, worst {:.2} ms",
-            timing.median.as_secs_f64() * 1000.0,
-            timing.worst.as_secs_f64() * 1000.0
-        );
-    };
+    let middle = (
+        f64::from(bounds.min_x + bounds.max_x) / 2.0,
+        f64::from(bounds.min_y + bounds.max_y) / 2.0,
+    );
+    let whole = headless.camera();
+    println!("opens at zoom {:.3}", whole.zoom());
 
-    let fitted = headless.cx.update({
-        let map = headless.map.clone();
-        move |cx| map.read(cx).camera().zoom()
-    });
-    for (name, zoom) in [("pan, fitted", fitted), ("pan, zoom 1.25", 1.25)] {
+    let width = f64::from(bounds.max_x - bounds.min_x);
+    // why: there and back, a new camera every frame.
+    let there_and_back = |along: f64| 1.0 - (2.0 * along - 1.0).abs();
+    time(
+        &mut headless,
+        "pan, whole railway",
+        600,
+        |headless, along| {
+            // why: a quarter of the width each side, so most of it stays in view.
+            let x = middle.0 + (there_and_back(along) - 0.5) * width / 2.0 + along * 0.01;
+            headless.look_at(whole.zoom(), (x, middle.1));
+        },
+    )?;
+    let close = 40.0 / CELL_SIZE;
+    time(
+        &mut headless,
+        "pan, 40 point cells",
+        600,
+        |headless, along| {
+            let index = there_and_back(along) * path.len().saturating_sub(1) as f64;
+            let (x, y) = path.get(index as usize).copied().unwrap_or(middle);
+            headless.look_at(close, (x + index.fract(), y));
+        },
+    )?;
+    // why: from one limit to the other and back, so nearly every frame has cells of a new size.
+    for (name, at) in [
+        ("zoom sweep, on the middle", middle),
+        (
+            "zoom sweep, on a station",
+            path.get(path.len() / 3).copied().unwrap_or(middle),
+        ),
+    ] {
+        headless.look_at(MIN_ZOOM, at);
+        headless.frame()?;
+        time(&mut headless, name, 600, |headless, along| {
+            let along = there_and_back(along + 0.5 / 600.0);
+            headless.look_at(MIN_ZOOM * (MAX_ZOOM / MIN_ZOOM).powf(along), at);
+        })?;
+    }
+
+    headless.look_at(whole.zoom(), middle);
+    headless.frame()?;
+    let before = headless.cx.update(|cx| map.read(cx).painted());
+    for _ in 0..600 {
+        headless.cx.advance_clock(Duration::from_millis(100));
+        headless.cx.run_until_parked();
+    }
+    let after = headless.cx.update(|cx| map.read(cx).painted());
+    println!(
+        "still for 60 s of the app's clock: {} frames drawn; image cache {:.1} MiB",
+        after.frames - before.frames,
+        after.cache_bytes as f64 / 1048576.0
+    );
+
+    for (name, zoom) in [("whole", whole.zoom()), ("40 point cells", close)] {
         headless.look_at(zoom, middle);
         headless.frame()?;
-        let timed = time(&mut headless, |headless, i| {
-            headless.look_at(zoom, (middle.0 + f64::from((i + 1) % 20) * 0.1, middle.1));
-        })?;
-        report(name, timed);
+        let window = headless.window;
+        let start = Instant::now();
+        for _ in 0..20 {
+            headless.cx.capture_screenshot(window)?;
+        }
+        println!(
+            "GPU draw and copy back, {name}: mean {:.2} ms",
+            start.elapsed().as_secs_f64() * 50.0
+        );
     }
-    let timed = time(&mut headless, |headless, i| {
-        headless.look_at(fitted.max(0.4) + f64::from(i + 1) * 0.004, middle);
-    })?;
-    report("zooming, new sizes every frame", timed);
-
-    let window = headless.window;
-    let start = Instant::now();
-    for _ in 0..20 {
-        headless.cx.capture_screenshot(window)?;
-    }
-    println!(
-        "GPU draw and copy back: mean {:.2} ms",
-        start.elapsed().as_secs_f64() * 50.0
-    );
     Ok(())
 }
 
 fn main() -> Result<()> {
     let options = options()?;
     let art = Arc::new(ArtLibrary::load()?);
-    match (&options.screenshot, options.bench) {
+    match (&options.screenshot, &options.bench) {
         (Some(path), _) => screenshot(art, path, &options),
-        (None, Some(cells)) => bench(art, cells, &options),
-        (None, None) => Err("give --screenshot <file.png> or --bench <cells>".into()),
+        (None, Some(what)) => bench(art, what, &options),
+        (None, None) => Err("give --screenshot <file.png> or --bench <cells|file>".into()),
     }
 }

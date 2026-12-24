@@ -1,6 +1,7 @@
 use rail_core::{
     enums::{BridgeUnderpassType, StraightType},
-    track::{Subtype, TrackDataOptions},
+    map::RailMap,
+    track::{Subtype, TrackDataOptions, TrackKind},
 };
 
 use super::*;
@@ -140,4 +141,27 @@ fn labels_keep_their_style_and_widen_the_bounds() {
             max_y: 4,
         })
     );
+}
+
+#[test]
+fn a_loaded_railway_shows_its_links_as_paired_and_its_platforms_as_named() {
+    let art = ArtLibrary::load().unwrap();
+    let map = RailMap::from_yaml(include_str!(
+        "../../../../test-data/Lea Valley.railway.yaml"
+    ))
+    .unwrap();
+    let scene = from_map(&PieceArt::new(&art).unwrap(), &map);
+    let shown = |prefix: &str, suffix: &str| {
+        scene
+            .cells
+            .iter()
+            .filter_map(|cell| art.name(cell.art))
+            .filter(|name| name.starts_with(prefix) && name.ends_with(suffix))
+            .count()
+    };
+    let linked = map.tracks_of_kind(TrackKind::Linked).count();
+    assert!(linked > 0);
+    assert_eq!(shown("link", "Set.svg"), linked);
+    assert_eq!(shown("link", "Unset.svg"), 0);
+    assert!(shown("platform", "Set.svg") > 0);
 }

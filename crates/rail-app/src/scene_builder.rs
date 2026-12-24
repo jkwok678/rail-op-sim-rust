@@ -2,7 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use rail_core::{enums::ParapetType, track::TrackData};
+use rail_core::{
+    enums::ParapetType,
+    map::{NamedRef, RailMap},
+    track::TrackData,
+};
 
 use crate::{
     art::{ArtId, Rgb},
@@ -116,6 +120,54 @@ pub fn build<'a>(
         cells,
         labels: texts.into_iter().map(label).collect(),
         headcodes: Vec::new(),
+        home: None,
+    }
+}
+
+/// The scene of a loaded railway. Pictures behind the map are not drawn.
+pub fn from_map(art: &PieceArt, map: &RailMap) -> MapScene {
+    let pieces = map.tracks().map(|(id, track)| Piece {
+        x: track.x,
+        y: track.y,
+        data: track.data(),
+        flags: PieceFlags {
+            named: map.is_named(NamedRef::Track(id)),
+            linked: map.is_linked(id),
+        },
+    });
+    let named_locations = map.named_locations().map(|(id, location)| Place {
+        x: location.x,
+        y: location.y,
+        named: map.is_named(NamedRef::NamedLocation(id)),
+    });
+    let concourses = map.concourses().map(|(id, concourse)| Place {
+        x: concourse.x,
+        y: concourse.y,
+        named: map.is_named(NamedRef::Concourse(id)),
+    });
+    let parapets = map.parapets().map(|(_, parapet)| Parapet {
+        x: parapet.x,
+        y: parapet.y,
+        parapet: parapet.parapet_type,
+    });
+    let texts = map.texts().map(|(_, text)| {
+        let font = text.font();
+        Text {
+            x: text.location_x(),
+            y: text.location_y(),
+            text: text.readable_text(),
+            family: &font.family,
+            point_size: font.point_size,
+            bold: font.bold == Some(true),
+            italic: font.italic == Some(true),
+            underline: font.underline == Some(true),
+            strikethrough: font.strikethrough == Some(true),
+            color: font.color.as_deref(),
+        }
+    });
+    MapScene {
+        home: map.home(),
+        ..build(art, pieces, named_locations, concourses, parapets, texts)
     }
 }
 

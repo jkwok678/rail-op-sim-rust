@@ -1,4 +1,4 @@
-//! A made-up junction, to show the map until real railways are wired in.
+//! A made-up junction with headcodes, which a railway file has none of, for tests and pictures.
 
 use crate::{
     art::{ArtError, ArtLibrary, Rgb},
