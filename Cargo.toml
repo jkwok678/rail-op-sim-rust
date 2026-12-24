@@ -16,6 +16,16 @@ rail-core = { path = "crates/rail-core" }
 rail-sim = { path = "crates/rail-sim" }
 rail-editor = { path = "crates/rail-editor" }
 
+ryu-js = "1.0.4"
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+# why: exact, as how it writes and reads our files is what the tests prove.
+serde-saphyr = { version = "=3.1.0", default-features = false, features = ["serialize", "deserialize"] }
+serde_path_to_error = "0.1.20"
+thiserror = "2.0.24"
+base64 = "0.23.1"
+proptest = "1.12.0"
+
 # why: GPUI may break between releases, so an upgrade is always a change of its own.
 gpui-kit = "=1.1.0"
 
