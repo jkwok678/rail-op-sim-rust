@@ -295,6 +295,11 @@ impl ArtLibrary {
             })
     }
 
+    /// The file the art came from.
+    pub fn name(&self, id: ArtId) -> Option<&'static str> {
+        self.sprites.get(usize::from(id.0)).map(|&(name, _)| name)
+    }
+
     pub fn sprite(&self, id: ArtId) -> Option<&Sprite> {
         self.sprites
             .get(usize::from(id.0))

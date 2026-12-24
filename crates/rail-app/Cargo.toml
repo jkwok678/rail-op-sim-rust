@@ -11,9 +11,12 @@ workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+rail-core.workspace = true
 # why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither.
 image = { version = "0.25", default-features = false }
 smallvec = "1"
+# why: headcodes are drawn from the glyph outlines, as GPUI's SVG renderer cannot be given a font.
+ttf-parser = "0.25"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

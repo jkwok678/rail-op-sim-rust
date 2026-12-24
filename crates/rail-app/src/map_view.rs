@@ -10,7 +10,7 @@ use crate::{
     art::{ArtId, ArtLibrary, Palette, Rgb},
     cache::Cache,
     camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, ZOOM_STEP, vec2},
-    headcode,
+    fonts, headcode,
     scene::MapScene,
 };
 
@@ -253,22 +253,31 @@ impl MapView {
     fn paint_labels(&self, window: &mut Window, cx: &mut App) {
         let zoom = self.camera.zoom();
         let visible = self.camera.visible_cells(self.viewport());
-        let colour = cx.theme().foreground;
-        let font = window.text_style().font();
+        let foreground = cx.theme().foreground;
         for label in &self.scene.labels {
             // why: a label runs rightwards, so one starting left of the view may still reach into it.
-            if label.x > visible.max_x || label.y > visible.max_y + 1 || label.y < visible.min_y - 1
+            if label.x > f64::from(visible.max_x) + 1.0
+                || label.y > f64::from(visible.max_y) + 1.0
+                || label.y < f64::from(visible.min_y) - 1.0
             {
                 continue;
             }
-            let at = self
-                .camera
-                .grid_to_screen(f64::from(label.x), f64::from(label.y));
+            let at = self.camera.grid_to_screen(label.x, label.y);
             let size = px((f64::from(label.point_size) * POINT_TO_PIXEL * zoom) as f32);
             let line_height = size * LINE_HEIGHT;
+            let colour = label.color.map_or(foreground, |Rgb(r, g, b)| {
+                rgb(u32::from_be_bytes([0, r, g, b])).into()
+            });
+            let mut face = font(fonts::UI_FAMILY);
+            if label.bold {
+                face = face.bold();
+            }
+            if label.italic {
+                face = face.italic();
+            }
             let run = TextRun {
                 len: label.text.len(),
-                font: font.clone(),
+                font: face,
                 color: colour,
                 background_color: None,
                 underline: None,
@@ -280,10 +289,24 @@ impl MapView {
                 &[run],
                 None,
             );
-            let origin =
-                self.bounds.origin + point(px(at.x as f32), px(at.y as f32) - line_height / 2.);
+            let middle = self.bounds.origin + point(px(at.x as f32), px(at.y as f32));
+            let origin = middle - point(px(0.), line_height / 2.);
             // why: a glyph the system cannot draw loses its label, not the map.
             let _ = line.paint(origin, line_height, TextAlign::Left, None, window, cx);
+            // why: the web app's lines, in world pixels, so they scale with the text.
+            let thickness = (label.point_size / 8.0).max(1.0);
+            let thick = px((f64::from(thickness) * zoom) as f32);
+            let mut rule = |offset: Pixels| {
+                let corner = middle + point(px(0.), offset - thick / 2.);
+                let bounds = Bounds::new(corner, gpui_kit::size(line.width(), thick));
+                window.paint_quad(fill(bounds, colour));
+            };
+            if label.strikethrough {
+                rule(px(0.));
+            }
+            if label.underline {
+                rule(line_height / 2. - thick);
+            }
         }
     }
 

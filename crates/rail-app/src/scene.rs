@@ -12,13 +12,20 @@ pub struct SceneCell {
     pub art: ArtId,
 }
 
-/// Level text, starting at the centre of its cell and centred on it vertically.
-#[derive(Clone, Debug, PartialEq)]
+/// Level text, starting at its grid point and centred on it vertically.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SceneLabel {
-    pub x: i32,
-    pub y: i32,
+    pub x: f64,
+    pub y: f64,
     pub text: String,
+    /// In RailOS pixels.
     pub point_size: f32,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strikethrough: bool,
+    /// `None` follows the theme's text colour.
+    pub color: Option<Rgb>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -41,8 +48,16 @@ pub struct MapScene {
 }
 
 impl MapScene {
-    /// The block of cells the railway covers, which is what "fit" frames.
+    /// The block of cells the railway covers, which is what "fit" frames. A label
+    /// counts by its position alone, as its width is known only once drawn.
     pub fn bounds(&self) -> Option<CellRange> {
-        CellRange::containing(self.cells.iter().map(|cell| (cell.x, cell.y)))
+        // why: `as` saturates, which is right for a position far off any map.
+        let labels = self.labels.iter().flat_map(|label| {
+            [
+                (label.x.floor() as i32, label.y.floor() as i32),
+                (label.x.ceil() as i32, label.y.ceil() as i32),
+            ]
+        });
+        CellRange::containing(self.cells.iter().map(|cell| (cell.x, cell.y)).chain(labels))
     }
 }

@@ -39,10 +39,11 @@ impl Builder<'_> {
 
     fn label(&mut self, x: i32, y: i32, text: &str) {
         self.scene.labels.push(SceneLabel {
-            x,
-            y,
+            x: f64::from(x),
+            y: f64::from(y),
             text: text.to_owned(),
             point_size: 10.0,
+            ..SceneLabel::default()
         });
     }
 

@@ -8,7 +8,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::{art::ArtLibrary, map_view::MapView, scene::MapScene};
+use crate::{art::ArtLibrary, fonts, map_view::MapView, scene::MapScene};
 
 actions!(rail, [FitToView, ZoomIn, ZoomOut, CloseWindow, Quit]);
 
@@ -16,6 +16,7 @@ const CONTEXT: &str = "Rail";
 
 /// Call once, after `gpui_kit::init`.
 pub fn init(cx: &mut App) -> Result<()> {
+    fonts::register(cx)?;
     // why: the view keys are the web app's.
     let bindings: [(&str, Box<dyn Action>); 5] = [
         ("f", Box::new(FitToView)),

@@ -1,8 +1,12 @@
 //! The window without a screen: saves a picture of it, or times its frames.
 //!
-//! cargo run -p rail-app --example headless -- --screenshot out.png [--zoom 1.1] [--at x,y] [--size 1200,800] [--scale 2] [--dark]
+//! cargo run -p rail-app --example headless -- --screenshot out.png [--gallery] [--zoom 1.1] [--at x,y] [--size 1200,800] [--scale 2] [--dark]
 //! cargo run --release -p rail-app --example headless -- --bench 3000
 
+use rail_core::{
+    enums::ParapetType,
+    track::{SignalAspect, Subtype, TrackData, TrackDataOptions, TrackKind},
+};
 use std::{
     error::Error,
     sync::Arc,
@@ -19,11 +23,13 @@ use gpui_kit::{
     test::TestWindowExt as _,
 };
 use rail_app::{
-    art::ArtLibrary,
+    art::{ArtLibrary, Rgb},
     camera::{CELL_SIZE, Camera, vec2},
     demo,
     map_view::MapView,
-    scene::{MapScene, SceneCell},
+    piece_art::{PieceArt, PieceFlags},
+    scene::{MapScene, SceneCell, SceneHeadcode},
+    scene_builder::{self, Parapet, Piece, Place, Text},
     shell::{self, Shell},
 };
 
@@ -37,6 +43,7 @@ struct Options {
     size: (f32, f32),
     scale: f32,
     dark: bool,
+    gallery: bool,
 }
 
 fn options() -> Result<Options> {
@@ -48,11 +55,16 @@ fn options() -> Result<Options> {
         size: (1200.0, 800.0),
         scale: 2.0,
         dark: false,
+        gallery: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         if flag == "--dark" {
             options.dark = true;
+            continue;
+        }
+        if flag == "--gallery" {
+            options.gallery = true;
             continue;
         }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
@@ -133,8 +145,154 @@ impl Headless {
     }
 }
 
+const COLUMNS: i32 = 16;
+
+/// One of every kind and subtype, a row or two to each, then the variants.
+fn gallery_scene(art: &ArtLibrary) -> Result<MapScene> {
+    let plain = TrackDataOptions::default();
+    let platforms = TrackDataOptions {
+        platform1: true,
+        platform2: true,
+        ..plain
+    };
+    let shunt = TrackDataOptions {
+        aspect: SignalAspect::Shunt.value(),
+        ..plain
+    };
+    let crossing = TrackDataOptions {
+        level_crossing: true,
+        ..plain
+    };
+    let off = PieceFlags::default();
+    let on = PieceFlags {
+        named: true,
+        linked: true,
+    };
+
+    let mut pieces: Vec<(i32, i32, TrackData, PieceFlags)> = Vec::new();
+    let mut titles: Vec<(i32, String)> = Vec::new();
+    let mut y = 0;
+    let mut row = |title: &str, subtypes: Vec<Subtype>, options, flags| {
+        titles.push((y, title.to_owned()));
+        let mut x = 0;
+        for subtype in subtypes {
+            if x >= COLUMNS {
+                x = 0;
+                y -= 2;
+            }
+            pieces.push((x * 2, y, TrackData::with_options(subtype, options), flags));
+            x += 1;
+        }
+        y -= 2;
+    };
+    for &kind in TrackKind::ALL {
+        row(kind.as_str(), Subtype::of_kind(kind), plain, on);
+    }
+    row(
+        "link unset",
+        Subtype::of_kind(TrackKind::Linked),
+        plain,
+        off,
+    );
+    row(
+        "bridge unset",
+        Subtype::of_kind(TrackKind::BridgeUnderpass),
+        plain,
+        off,
+    );
+    row("shunt", Subtype::of_kind(TrackKind::Signal), shunt, on);
+    row(
+        "crossing",
+        Subtype::of_kind(TrackKind::Straight),
+        crossing,
+        on,
+    );
+    let slotted = || {
+        TrackKind::ALL
+            .iter()
+            .flat_map(|&kind| Subtype::of_kind(kind))
+            .filter(|subtype| subtype.platform_slots().is_some())
+            .collect::<Vec<_>>()
+    };
+    row("platforms", slotted(), platforms, on);
+    row("unnamed", slotted(), platforms, off);
+
+    let place = |x, named| Place { x, y, named };
+    let locations = [place(0, true), place(2, false)];
+    let concourses = [place(4, true), place(6, false)];
+    titles.push((y, "places".to_owned()));
+    let parapet_row = y - 2;
+    titles.push((parapet_row, "parapet".to_owned()));
+    let parapets: Vec<Parapet> = (0..)
+        .zip(ParapetType::ALL)
+        .map(|(i, &parapet)| Parapet {
+            x: (i % COLUMNS) * 2,
+            y: parapet_row - (i / COLUMNS) * 2,
+            parapet,
+        })
+        .collect();
+
+    let style = |x, text, bold, italic, underline, strikethrough, color| Text {
+        x,
+        y: f64::from(parapet_row - 4),
+        text,
+        point_size: 12.0,
+        bold,
+        italic,
+        underline,
+        strikethrough,
+        color,
+        ..Text::default()
+    };
+    let styles = [
+        style(0.0, "Regular WA1gq", false, false, false, false, None),
+        style(6.0, "Bold", true, false, false, false, None),
+        style(9.0, "Italic", false, true, false, false, None),
+        style(12.0, "Both", true, true, false, false, None),
+        style(15.0, "Underline", false, false, true, false, None),
+        style(20.0, "Struck", false, false, false, true, None),
+        style(24.0, "Green", false, false, false, false, Some("#008000")),
+    ];
+    let mut scene = scene_builder::build(
+        &PieceArt::new(art)?,
+        pieces.iter().map(|(x, y, data, flags)| Piece {
+            x: *x,
+            y: *y,
+            data,
+            flags: *flags,
+        }),
+        locations,
+        concourses,
+        parapets,
+        titles
+            .iter()
+            .map(|(y, title)| Text {
+                x: -7.0,
+                y: f64::from(*y),
+                text: title,
+                point_size: 10.0,
+                ..Text::default()
+            })
+            .chain(styles),
+    );
+    for (i, degrees) in (0u32..).zip([0.0, 45.0, 90.0, 135.0]) {
+        scene.headcodes.push(SceneHeadcode {
+            x: f64::from(10 + i * 3),
+            y: f64::from(parapet_row - 6),
+            text: "1O0Il8".to_owned(),
+            degrees,
+            fill: Rgb(0xcb, 0xd5, 0xe1),
+        });
+    }
+    Ok(scene)
+}
+
 fn screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()> {
-    let scene = demo::scene(&art)?;
+    let scene = if options.gallery {
+        gallery_scene(&art)?
+    } else {
+        demo::scene(&art)?
+    };
     let mut headless = Headless::open(scene, art, options)?;
     if let Some(zoom) = options.zoom {
         headless.look_at(zoom, options.at.unwrap_or((0.0, 0.0)));
