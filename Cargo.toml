@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Everything but the app, so a plain `cargo test` never builds GPUI.
+default-members = ["crates/rail-core", "crates/rail-sim", "crates/rail-editor", "crates/rail-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+rail-core = { path = "crates/rail-core" }
+rail-sim = { path = "crates/rail-sim" }
+rail-editor = { path = "crates/rail-editor" }
+
+# why: GPUI may break between releases, so an upgrade is always a change of its own.
+gpui-kit = "=1.1.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+suboptimal_flops = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# why: GPUI is too slow to pan a map without this, and it is only compiled once.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

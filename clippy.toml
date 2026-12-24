@@ -1,0 +1,18 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "its order changes from run to run; use indexmap::IndexMap" },
+  { path = "std::collections::HashSet", reason = "its order changes from run to run; use indexmap::IndexSet" },
+]
+disallowed-methods = [
+  { path = "f64::round", reason = "JavaScript rounds halves up; use rail_core::js::round" },
+  { path = "f64::ln", reason = "differs from Node in the last digit; use libm::log" },
+  { path = "f64::exp", reason = "differs from Node in the last digit; use libm::exp" },
+  { path = "f64::mul_add", reason = "rounds once where JavaScript rounds twice" },
+  { path = "slice::sort_unstable", reason = "JavaScript's sort is stable" },
+  { path = "slice::sort_unstable_by", reason = "JavaScript's sort is stable" },
+  { path = "slice::sort_unstable_by_key", reason = "JavaScript's sort is stable" },
+]
