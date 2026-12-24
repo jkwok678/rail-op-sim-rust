@@ -1,0 +1,61 @@
+name: New random recordings
+
+# why: manual only until `rail-cli replay` exists. Until then this checks the TypeScript engine against itself,
+# which is not worth a run every night, so the schedule is added with `rail-cli replay`.
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed (the run number if left empty)
+        type: string
+        required: false
+      count:
+        description: Number of sessions
+        type: number
+        default: 500
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record and verify (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SEED: ${{ inputs.seed || github.run_number }}
+      COUNT: ${{ inputs.count }}
+      OUT: ${{ github.workspace }}/random-traces
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: jkwok678/rail-op-sim
+          path: web
+          # why: the commit in SOURCE.md is abbreviated, which only git itself can look up.
+          fetch-depth: 0
+      - name: Check out the commit in SOURCE.md
+        run: |
+          commit=$(sed -n 's/.*at commit `\([0-9a-f]\{7,40\}\)`.*/\1/p' SOURCE.md)
+          test -n "$commit"
+          git -C web checkout --detach "$commit"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          # why: the recorder needs 22.18 to 25.
+          node-version: "22"
+      - name: Install the web app's packages
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Record
+        run: node tools/recorder/cli.ts random --seed "$SEED" --count "$COUNT" --out "$OUT" --web web
+      - name: Verify
+        run: node tools/recorder/cli.ts verify "$OUT"/* --web web
+      - name: Keep the sessions of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: random-traces-${{ env.SEED }}
+          path: random-traces
