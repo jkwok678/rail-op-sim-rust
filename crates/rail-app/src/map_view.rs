@@ -1,0 +1,405 @@
+//! The map: one canvas that paints a scene, and the gestures that move it.
+
+use std::sync::Arc;
+
+use gpui_kit::{component::ActiveTheme as _, prelude::*, *};
+use image::{Frame, RgbaImage};
+use smallvec::smallvec;
+
+use crate::{
+    art::{ArtId, ArtLibrary, Palette, Rgb},
+    cache::Cache,
+    camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, ZOOM_STEP, vec2},
+    headcode,
+    scene::MapScene,
+};
+
+/// why: room for several zooms of every art file in use, and no more.
+pub const CACHE_BUDGET: usize = 32 * 1024 * 1024;
+const LINE_HEIGHT: f32 = 1.3;
+/// why: a label's point size is given in RailOS pixels, two world pixels each.
+const POINT_TO_PIXEL: f64 = 2.0;
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Key {
+    Art { art: ArtId, width: i32, height: i32 },
+    Headcode { svg: String },
+}
+
+/// What the last frame painted, for tests and measurements.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Painted {
+    pub frames: u64,
+    pub cells: usize,
+    pub headcodes: usize,
+    pub cache_bytes: usize,
+}
+
+pub struct MapView {
+    scene: Arc<MapScene>,
+    art: Arc<ArtLibrary>,
+    camera: Camera,
+    /// Where the canvas was last painted, in window points.
+    bounds: Bounds<Pixels>,
+    fit_pending: bool,
+    drag: Option<Point<Pixels>>,
+    cache: Cache<Key, Arc<RenderImage>>,
+    palette: Option<Palette>,
+    painted: Painted,
+}
+
+impl MapView {
+    pub fn new(scene: Arc<MapScene>, art: Arc<ArtLibrary>) -> Self {
+        Self {
+            scene,
+            art,
+            camera: Camera::default(),
+            bounds: Bounds::default(),
+            // why: the viewport's size is only known once the canvas is laid out.
+            fit_pending: true,
+            drag: None,
+            cache: Cache::new(CACHE_BUDGET),
+            palette: None,
+            painted: Painted::default(),
+        }
+    }
+
+    pub fn camera(&self) -> Camera {
+        self.camera
+    }
+
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.bounds
+    }
+
+    pub fn painted(&self) -> Painted {
+        self.painted
+    }
+
+    pub fn set_scene(&mut self, scene: Arc<MapScene>, cx: &mut Context<Self>) {
+        self.scene = scene;
+        cx.notify();
+    }
+
+    pub fn set_camera(&mut self, camera: Camera, cx: &mut Context<Self>) {
+        self.fit_pending = false;
+        self.change(|current, _| *current = camera, cx);
+    }
+
+    pub fn fit_to_view(&mut self, cx: &mut Context<Self>) {
+        self.fit_pending = true;
+        cx.notify();
+    }
+
+    pub fn zoom_in(&mut self, cx: &mut Context<Self>) {
+        self.zoom_by_step(ZOOM_STEP, cx);
+    }
+
+    pub fn zoom_out(&mut self, cx: &mut Context<Self>) {
+        self.zoom_by_step(-ZOOM_STEP, cx);
+    }
+
+    fn zoom_by_step(&mut self, step: f64, cx: &mut Context<Self>) {
+        self.change(
+            |camera, viewport| {
+                let centre = vec2(viewport.x / 2.0, viewport.y / 2.0);
+                camera.zoom_to(camera.zoom() + step, centre);
+            },
+            cx,
+        );
+    }
+
+    /// Redraws only if the camera moved, so a still map costs nothing.
+    fn change(&mut self, act: impl FnOnce(&mut Camera, Vec2), cx: &mut Context<Self>) {
+        let before = self.camera;
+        let viewport = self.viewport();
+        act(&mut self.camera, viewport);
+        if self.camera != before {
+            cx.notify();
+        }
+    }
+
+    fn viewport(&self) -> Vec2 {
+        vec2(
+            f64::from(f32::from(self.bounds.size.width)),
+            f64::from(f32::from(self.bounds.size.height)),
+        )
+    }
+
+    fn local(&self, position: Point<Pixels>) -> Vec2 {
+        let local = position - self.bounds.origin;
+        vec2(f64::from(f32::from(local.x)), f64::from(f32::from(local.y)))
+    }
+
+    fn start_drag(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.drag = Some(event.position);
+        cx.notify();
+    }
+
+    fn drag_to(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(last) = self.drag else {
+            return;
+        };
+        // why: a button let go outside the window sends no release here.
+        if event.pressed_button.is_none() {
+            self.end_drag(cx);
+            return;
+        }
+        self.drag = Some(event.position);
+        let delta = event.position - last;
+        let delta = vec2(f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
+        self.change(|camera, _| camera.pan_by(delta), cx);
+    }
+
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let scroll = match event.delta {
+            ScrollDelta::Lines(lines) => Scroll::Lines(f64::from(lines.y)),
+            ScrollDelta::Pixels(pixels) => Scroll::Pixels(f64::from(f32::from(pixels.y))),
+        };
+        let anchor = self.local(event.position);
+        self.change(|camera, _| camera.zoom_by(scroll.zoom_factor(), anchor), cx);
+    }
+
+    fn pinch(&mut self, event: &PinchEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let factor = 1.0 + f64::from(event.delta);
+        let anchor = self.local(event.position);
+        self.change(|camera, _| camera.zoom_by(factor, anchor), cx);
+    }
+
+    fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.bounds = bounds;
+        if self.fit_pending {
+            self.fit_pending = false;
+            let viewport = self.viewport();
+            self.camera.fit(self.scene.bounds(), viewport);
+        }
+
+        let theme = cx.theme();
+        let palette = Palette {
+            rail: opaque(theme.foreground),
+            platform: opaque(theme.muted_foreground),
+        };
+        if self.palette != Some(palette) {
+            self.palette = Some(palette);
+            for image in self.cache.clear() {
+                let _ = window.drop_image(image);
+            }
+        }
+
+        self.cache.begin_frame();
+        let mask = ContentMask { bounds };
+        let (cells, headcodes) = window.with_content_mask(Some(mask), |window| {
+            let cells = self.paint_cells(palette, window);
+            self.paint_labels(window, cx);
+            (cells, self.paint_headcodes(window, cx))
+        });
+        for image in self.cache.trim() {
+            // why: the only failure is an image that was never uploaded, which needs no dropping.
+            let _ = window.drop_image(image);
+        }
+        self.painted = Painted {
+            frames: self.painted.frames + 1,
+            cells,
+            headcodes,
+            cache_bytes: self.cache.bytes(),
+        };
+    }
+
+    fn origin(&self) -> Vec2 {
+        vec2(
+            f64::from(f32::from(self.bounds.origin.x)),
+            f64::from(f32::from(self.bounds.origin.y)),
+        )
+    }
+
+    fn paint_cells(&mut self, palette: Palette, window: &mut Window) -> usize {
+        let scale = f64::from(window.scale_factor());
+        let origin = self.origin();
+        let visible = self.camera.visible_cells(self.viewport());
+        let mut painted = 0;
+        for cell in &self.scene.cells {
+            if !visible.contains(cell.x, cell.y) {
+                continue;
+            }
+            let rect = self.camera.cell_rect(cell.x, cell.y, origin, scale);
+            let key = Key::Art {
+                art: cell.art,
+                width: rect.width,
+                height: rect.height,
+            };
+            let image = match self.cache.get(&key) {
+                Some(image) => image,
+                None => {
+                    let Some(image) = bake(&self.art, cell.art, rect, palette) else {
+                        continue;
+                    };
+                    let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
+                    self.cache.insert(key, image.clone(), bytes);
+                    image
+                }
+            };
+            paint_at(image, rect, window);
+            painted += 1;
+        }
+        painted
+    }
+
+    fn paint_labels(&self, window: &mut Window, cx: &mut App) {
+        let zoom = self.camera.zoom();
+        let visible = self.camera.visible_cells(self.viewport());
+        let colour = cx.theme().foreground;
+        let font = window.text_style().font();
+        for label in &self.scene.labels {
+            // why: a label runs rightwards, so one starting left of the view may still reach into it.
+            if label.x > visible.max_x || label.y > visible.max_y + 1 || label.y < visible.min_y - 1
+            {
+                continue;
+            }
+            let at = self
+                .camera
+                .grid_to_screen(f64::from(label.x), f64::from(label.y));
+            let size = px((f64::from(label.point_size) * POINT_TO_PIXEL * zoom) as f32);
+            let line_height = size * LINE_HEIGHT;
+            let run = TextRun {
+                len: label.text.len(),
+                font: font.clone(),
+                color: colour,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let line = window.text_system().shape_line(
+                SharedString::from(label.text.clone()),
+                size,
+                &[run],
+                None,
+            );
+            let origin =
+                self.bounds.origin + point(px(at.x as f32), px(at.y as f32) - line_height / 2.);
+            // why: a glyph the system cannot draw loses its label, not the map.
+            let _ = line.paint(origin, line_height, TextAlign::Left, None, window, cx);
+        }
+    }
+
+    fn paint_headcodes(&mut self, window: &mut Window, cx: &mut App) -> usize {
+        let scale = f64::from(window.scale_factor());
+        let origin = self.origin();
+        let viewport = self.viewport();
+        let zoom = self.camera.zoom();
+        let renderer = cx.svg_renderer();
+        let mut painted = 0;
+        for code in &self.scene.headcodes {
+            let at = self.camera.grid_to_screen(code.x, code.y);
+            let reach = CELL_SIZE * 2.0 * zoom;
+            if at.x < -reach
+                || at.y < -reach
+                || at.x > viewport.x + reach
+                || at.y > viewport.y + reach
+            {
+                continue;
+            }
+            let plate = headcode::plate(&code.text, code.degrees, code.fill, zoom * scale);
+            let (width, height) = (plate.width, plate.height);
+            let key = Key::Headcode {
+                svg: plate.svg.clone(),
+            };
+            let image = match self.cache.get(&key) {
+                Some(image) => image,
+                None => {
+                    let Some(image) = headcode::rasterise(&renderer, &plate) else {
+                        continue;
+                    };
+                    let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
+                    self.cache.insert(key, image.clone(), bytes);
+                    image
+                }
+            };
+            let centre = |screen: f64, start: f64| ((start + screen) * scale + 0.5).floor() as i32;
+            let rect = DeviceRect {
+                x: centre(at.x, origin.x) - width / 2,
+                y: centre(at.y, origin.y) - height / 2,
+                width,
+                height,
+            };
+            paint_at(image, rect, window);
+            painted += 1;
+        }
+        painted
+    }
+}
+
+fn opaque(colour: Hsla) -> Rgb {
+    let colour = Rgba::from(colour);
+    let byte = |channel: f32| (channel * 255. + 0.5) as u8;
+    Rgb(byte(colour.r), byte(colour.g), byte(colour.b))
+}
+
+fn bake(
+    art: &ArtLibrary,
+    id: ArtId,
+    rect: DeviceRect,
+    palette: Palette,
+) -> Option<Arc<RenderImage>> {
+    let width = u32::try_from(rect.width).ok()?;
+    let height = u32::try_from(rect.height).ok()?;
+    let pixels = art.sprite(id)?.bake(width, height, palette);
+    let buffer = RgbaImage::from_raw(width, height, pixels)?;
+    Some(Arc::new(RenderImage::new(smallvec![Frame::new(buffer)])))
+}
+
+/// Paints an image one to one with the device's pixels.
+fn paint_at(image: Arc<RenderImage>, rect: DeviceRect, window: &mut Window) {
+    let scale = window.scale_factor();
+    let points = |device: i32| px(device as f32 / scale);
+    let bounds = Bounds::new(
+        point(points(rect.x), points(rect.y)),
+        size(points(rect.width), points(rect.height)),
+    );
+    // why: fails only for an image with no frame, and ours have one.
+    let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
+}
+
+impl Render for MapView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity();
+        let dragging = self.drag.is_some();
+        let map = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                view.update(cx, |this, cx| this.paint(bounds, window, cx));
+                // why: a drag carries on when the pointer leaves the map.
+                let moved = view.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        moved.update(cx, |this, cx| this.drag_to(event, cx));
+                    }
+                });
+                let released = view.clone();
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                    if phase == DispatchPhase::Bubble {
+                        released.update(cx, |this, cx| this.end_drag(cx));
+                    }
+                });
+            },
+        )
+        .size_full();
+
+        div()
+            .id("map")
+            .size_full()
+            .overflow_hidden()
+            .bg(cx.theme().background)
+            .when(dragging, |this| this.cursor_grabbing())
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::start_drag))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::start_drag))
+            .on_scroll(cx.listener(Self::scroll))
+            .on_pinch(cx.listener(Self::pinch))
+            .child(map)
+    }
+}

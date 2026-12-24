@@ -11,3 +11,10 @@ workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+# why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither.
+image = { version = "0.25", default-features = false }
+smallvec = "1"
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
