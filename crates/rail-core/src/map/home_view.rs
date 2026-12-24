@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// coordinate. A rectangle suits a window of any size, where a zoom level would
 /// not, and its edges seldom fall between two cells.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(expecting = "a home view")]
 pub struct HomeView {
     pub left: f64,
     pub bottom: f64,
