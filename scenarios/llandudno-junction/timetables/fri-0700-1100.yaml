@@ -1,0 +1,696 @@
+version: 1
+title: Llandudno Junction Friday 07:00–11:00
+startTime: 25200
+services:
+  - ref: 1-2D53
+    description: Llandudno to Llandudno Junction
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 25860
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 25920
+        depart: 25920
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 26280
+      - kind: changeDirection
+        time: 26340
+      - kind: finishNewService
+        time: 26400
+        nextRef: 1-2D54
+  - ref: 2-2D53
+    description: Llandudno to Llandudno Junction
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 29100
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 29160
+        depart: 29160
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 29520
+      - kind: changeDirection
+        time: 29580
+      - kind: finishNewService
+        time: 29640
+        nextRef: 2-2D54
+  - ref: 3-2D53
+    description: Llandudno to Llandudno Junction
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 30840
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 30900
+        depart: 30900
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 31260
+      - kind: changeDirection
+        time: 31320
+      - kind: finishNewService
+        time: 31380
+        nextRef: 3-2D54
+  - ref: 4-2D53
+    description: Llandudno to Llandudno Junction
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 35220
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 35280
+        depart: 35280
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 35640
+      - kind: changeDirection
+        time: 35700
+      - kind: finishNewService
+        time: 35760
+        nextRef: 4-2D54
+  - ref: 5-2D53
+    description: Llandudno to Llandudno Junction
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 38760
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 38820
+        depart: 38820
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 39180
+      - kind: changeDirection
+        time: 39240
+      - kind: finishNewService
+        time: 39300
+        nextRef: 5-2D54
+  - ref: 1-2D54
+    description: Llandudno Junction to Llandudno
+    actions:
+      - kind: startNewService
+        time: 26400
+        fromRef: 1-2D53
+      - kind: stop
+        location: Llandudno Junction
+        depart: 27060
+      - kind: stop
+        location: Deganwy
+        arrive: 27240
+        depart: 27240
+      - kind: finishExit
+        time: 27300
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 2-2D54
+    description: Llandudno Junction to Llandudno
+    actions:
+      - kind: startNewService
+        time: 29640
+        fromRef: 2-2D53
+      - kind: stop
+        location: Llandudno Junction
+        depart: 30300
+      - kind: stop
+        location: Deganwy
+        arrive: 30480
+        depart: 30480
+      - kind: finishExit
+        time: 30540
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 3-2D54
+    description: Llandudno Junction to Llandudno
+    actions:
+      - kind: startNewService
+        time: 31380
+        fromRef: 3-2D53
+      - kind: stop
+        location: Llandudno Junction
+        depart: 32040
+      - kind: stop
+        location: Deganwy
+        arrive: 32220
+        depart: 32220
+      - kind: finishExit
+        time: 32280
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 4-2D54
+    description: Llandudno Junction to Llandudno
+    actions:
+      - kind: startNewService
+        time: 35760
+        fromRef: 4-2D53
+      - kind: stop
+        location: Llandudno Junction
+        depart: 36420
+      - kind: stop
+        location: Deganwy
+        arrive: 36600
+        depart: 36600
+      - kind: finishExit
+        time: 36660
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 5-2D54
+    description: Llandudno Junction to Llandudno
+    actions:
+      - kind: startNewService
+        time: 39300
+        fromRef: 5-2D53
+      - kind: stop
+        location: Llandudno Junction
+        depart: 39960
+      - kind: stop
+        location: Deganwy
+        arrive: 40140
+        depart: 40140
+      - kind: finishExit
+        time: 40200
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 1-1H83
+    description: Llandudno to Manchester Airport
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 28080
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 28140
+        depart: 28140
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 28440
+        depart: 28440
+      - kind: finishExit
+        time: 28560
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 1-1W90
+    description: Shrewsbury to Llandudno
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 33300
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 33420
+        depart: 33480
+      - kind: stop
+        location: Deganwy
+        arrive: 33660
+        depart: 33660
+      - kind: finishExit
+        time: 33720
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 1-2D12
+    description: Llandudno Junction to Blaenau Ffestiniog
+    train:
+      startSpeedKmh: 0
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 25200
+        rear:
+          gx: 22
+          gy: -16
+        front:
+          gx: 23
+          gy: -16
+      - kind: stop
+        location: Llandudno Junction
+        depart: 26760
+      - kind: stop
+        location: Glan Conwy
+        arrive: 26940
+        depart: 26940
+      - kind: finishExit
+        time: 27000
+        exits:
+          - gx: 41
+            gy: -38
+  - ref: 1-2D13
+    description: Blaenau Ffestiniog to Llandudno
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 34140
+        rear:
+          gx: 41
+          gy: -38
+        front:
+          gx: 41
+          gy: -37
+      - kind: stop
+        location: Glan Conwy
+        arrive: 34200
+        depart: 34200
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 34620
+        depart: 35400
+      - kind: stop
+        location: Deganwy
+        arrive: 35580
+        depart: 35580
+      - kind: finishExit
+        time: 35640
+        exits:
+          - gx: 3
+            gy: 8
+  - ref: 1-2D14
+    description: Llandudno to Blaenau Ffestiniog
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 37500
+        rear:
+          gx: 4
+          gy: 8
+        front:
+          gx: 4
+          gy: 7
+      - kind: stop
+        location: Deganwy
+        arrive: 37560
+        depart: 37560
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 37980
+        depart: 38820
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 39000
+        depart: 39000
+      - kind: finishExit
+        time: 39060
+        exits:
+          - gx: 41
+            gy: -38
+  - ref: 1-1V92
+    description: Holyhead to Shrewsbury
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 26640
+        rear:
+          gx: -29
+          gy: -18
+        front:
+          gx: -28
+          gy: -18
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 26760
+        depart: 26820
+      - kind: finishExit
+        time: 26940
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 2-1V92
+    description: Holyhead to Shrewsbury
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 33900
+        rear:
+          gx: -29
+          gy: -18
+        front:
+          gx: -28
+          gy: -18
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 34020
+        depart: 34080
+      - kind: finishExit
+        time: 34200
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 3-1V92
+    description: Holyhead to Shrewsbury
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 37320
+        rear:
+          gx: -29
+          gy: -18
+        front:
+          gx: -28
+          gy: -18
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 37440
+        depart: 37500
+      - kind: finishExit
+        time: 37620
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 1-1K31
+    description: Holyhead to Chester
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 161
+      massTonnes: 98
+      brakeForceTonnes: 37
+      powerKw: 671
+    actions:
+      - kind: startNew
+        time: 30000
+        rear:
+          gx: -29
+          gy: -18
+        front:
+          gx: -28
+          gy: -18
+      - kind: stop
+        location: Conwy
+        arrive: 30060
+        depart: 30060
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 30240
+        depart: 30360
+      - kind: finishExit
+        time: 30480
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 1-1D10
+    description: Crewe to Holyhead
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 29640
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 29760
+        depart: 29820
+      - kind: stop
+        location: Conwy
+        arrive: 30000
+        depart: 30000
+      - kind: finishExit
+        time: 30060
+        exits:
+          - gx: -29
+            gy: -19
+  - ref: 1-1D32
+    description: Manchester Piccadilly to Holyhead
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 35100
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 35220
+        depart: 35280
+      - kind: stop
+        location: Conwy
+        arrive: 35460
+        depart: 35460
+      - kind: finishExit
+        time: 35520
+        exits:
+          - gx: -29
+            gy: -19
+  - ref: 2-1D32
+    description: Manchester Piccadilly to Holyhead
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 39000
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 39120
+        depart: 39180
+      - kind: stop
+        location: Conwy
+        arrive: 39360
+        depart: 39360
+      - kind: finishExit
+        time: 39420
+        exits:
+          - gx: -29
+            gy: -19
+  - ref: 1-1W91
+    description: Shrewsbury to Holyhead
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 37740
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 37860
+        depart: 37920
+      - kind: finishExit
+        time: 38100
+        exits:
+          - gx: -29
+            gy: -19
+  - ref: 1-1A13
+    description: Holyhead to London Euston
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 27420
+        rear:
+          gx: -29
+          gy: -18
+        front:
+          gx: -28
+          gy: -18
+      - kind: stop
+        location: Llandudno Junction
+        arrive: 27540
+        depart: 27600
+      - kind: finishExit
+        time: 27720
+        exits:
+          - gx: 53
+            gy: -18
+  - ref: 1-4Z12
+    description: Crewe Coal Sidings (DRS) to Valley Nuclear Electric
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 28020
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: pass
+        time: 28140
+        location: Llandudno Junction
+      - kind: finishExit
+        time: 28320
+        exits:
+          - gx: -29
+            gy: -19
+  - ref: 2-4Z12
+    description: Crewe Coal Sidings (DRS) to Valley Nuclear Electric
+    train:
+      startSpeedKmh: 50
+      maxSpeedKmh: 201
+      massTonnes: 204
+      brakeForceTonnes: 76
+      powerKw: 2237
+    actions:
+      - kind: startNew
+        time: 32160
+        rear:
+          gx: 53
+          gy: -19
+        front:
+          gx: 52
+          gy: -19
+      - kind: pass
+        time: 32280
+        location: Llandudno Junction
+      - kind: finishExit
+        time: 32460
+        exits:
+          - gx: -29
+            gy: -19

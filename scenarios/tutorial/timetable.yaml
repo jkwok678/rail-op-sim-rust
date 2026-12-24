@@ -1,0 +1,30 @@
+version: 1
+title: Tutorial
+startTime: 28800
+services:
+  - ref: 1T01
+    description: West to East, calling at Elmfield
+    train:
+      startSpeedKmh: 60
+      maxSpeedKmh: 80
+      massTonnes: 100
+      brakeForceTonnes: 50
+      powerKw: 1000
+    actions:
+      - kind: startNew
+        time: 28800
+        rear:
+          gx: 0
+          gy: 0
+        front:
+          gx: 1
+          gy: 0
+      - kind: stop
+        location: Elmfield
+        arrive: 28860
+        depart: 28920
+      - kind: finishExit
+        time: 28980
+        exits:
+          - gx: 15
+            gy: 0

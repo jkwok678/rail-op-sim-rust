@@ -1,0 +1,583 @@
+version: 1
+imageSize: 1
+tracks:
+  - data:
+      kind: exit
+      subtype: EXITLEFT
+    x: 0
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: exit
+      subtype: EXITRIGHT
+    x: 24
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 1
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 2
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 3
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 5
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 6
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 9
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: true
+      platform2: false
+      levelCrossing: false
+    x: 10
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: true
+      platform2: false
+      levelCrossing: false
+    x: 11
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: true
+      platform2: false
+      levelCrossing: false
+    x: 12
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 13
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 15
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 8
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: true
+      levelCrossing: false
+    x: 10
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: true
+      levelCrossing: false
+    x: 11
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: true
+      levelCrossing: false
+    x: 12
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+    textIndex: 0
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 13
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 14
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 15
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 16
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 18
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 19
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 21
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 22
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: straight
+      subtype: STRAIGHTH
+      platform1: false
+      platform2: false
+      levelCrossing: false
+    x: 23
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: signal
+      subtype: SIGNALRIGHT
+      aspect: 3
+      platform1: false
+      platform2: false
+    x: 4
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: signal
+      subtype: SIGNALRIGHT
+      aspect: 3
+      platform1: false
+      platform2: false
+    x: 14
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+  - data:
+      kind: signal
+      subtype: SIGNALLEFT
+      aspect: 3
+      platform1: false
+      platform2: false
+    x: 9
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 5
+        exit: 3
+  - data:
+      kind: signal
+      subtype: SIGNALLEFT
+      aspect: 3
+      platform1: false
+      platform2: false
+    x: 20
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: switch
+      subtype: SWITCH1
+      platform1: false
+      platform2: false
+    x: 7
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: 200
+    secondaryLength: 100
+    preferredDirections:
+      - entry: 3
+        exit: 2
+      - entry: 5
+        exit: 3
+  - data:
+      kind: switch
+      subtype: SWITCH2
+      platform1: false
+      platform2: false
+    x: 17
+    y: 0
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: 200
+    secondaryLength: 100
+    preferredDirections:
+      - entry: 0
+        exit: 5
+      - entry: 5
+        exit: 3
+  - data:
+      kind: curved
+      subtype: CURVE1
+    x: 8
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 6
+        exit: 5
+  - data:
+      kind: curved
+      subtype: CURVE2
+    x: 16
+    y: 1
+    mainSpeed: 200
+    mainLength: 100
+    secondarySpeed: -1
+    secondaryLength: -1
+    preferredDirections:
+      - entry: 3
+        exit: 8
+namedLocations: []
+concourses: []
+parapets: []
+texts:
+  - x: 10
+    y: -1
+    readableText: Oakley
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: -0.4
+    y: 1
+    readableText: West
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: 3
+    y: -1
+    readableText: Signal 1
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: 13
+    y: 2
+    readableText: Signal 2
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: 19
+    y: -1
+    readableText: Signal 3
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: 7
+    y: -1
+    readableText: Signal 4
+    font:
+      family: sans-serif
+      pointSize: 12
+  - x: 22.9
+    y: 1
+    readableText: East
+    font:
+      family: sans-serif
+      pointSize: 12
