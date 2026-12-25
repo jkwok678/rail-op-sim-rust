@@ -5776,6 +5776,7 @@ dependencies = [
  "smallvec",
  "thiserror 2.0.24",
  "ttf-parser",
+ "url",
 ]
 
 [[package]]

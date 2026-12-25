@@ -6,9 +6,10 @@ use std::rc::Rc;
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Result, actions};
 use rail_editor::tools::Tool;
 use rail_session::{
-    documents::SCENARIOS,
+    documents::{DocumentFileFormat, SCENARIOS},
     saves::AppMode,
     shortcuts::{ShortcutId, ShortcutState, is_live},
+    tutorials::LessonId,
 };
 
 use crate::{
@@ -49,6 +50,16 @@ pub enum Command {
     Export(TimetableExport),
     /// Writes a picture of the whole railway to a PNG file.
     SaveImage(ImageKind),
+    /// Opens the RailOS `.rly` / `.ttb` import dialog.
+    ImportRailos,
+    /// Exports the open timetable as a RailOS `.ttb` file.
+    ExportRailos,
+    /// Chooses the default format for newly created files.
+    SaveFormat(DocumentFileFormat),
+    /// Starts one of the interactive tutorials.
+    Tutorial(LessonId),
+    /// Checks GitHub Releases for a newer version.
+    CheckUpdates,
     /// The dialog of saves.
     Saves,
     /// The default timetable of a scenario, by its place in [`SCENARIOS`].
@@ -106,6 +117,11 @@ impl Command {
             | Self::ClearTimetable
             | Self::Export(_)
             | Self::SaveImage(_)
+            | Self::ImportRailos
+            | Self::ExportRailos
+            | Self::SaveFormat(_)
+            | Self::Tutorial(_)
+            | Self::CheckUpdates
             | Self::Saves
             | Self::Scenario(_)
             | Self::Home
@@ -134,6 +150,12 @@ impl Command {
             Self::Export(TimetableExport::TextList) => "Export as a text list (.txt)",
             Self::Export(TimetableExport::Spreadsheet) => "Export as a spreadsheet (.csv)",
             Self::SaveImage(kind) => kind.label(),
+            Self::ImportRailos => "Import from RailOS\u{2026}",
+            Self::ExportRailos => "Export for RailOS (.ttb)",
+            Self::SaveFormat(DocumentFileFormat::Json) => "Save format: JSON",
+            Self::SaveFormat(DocumentFileFormat::Yaml) => "Save format: YAML",
+            Self::Tutorial(lesson) => lesson.title(),
+            Self::CheckUpdates => "Check for Updates\u{2026}",
             Self::Saves => "Saves\u{2026}",
             Self::Scenario(at) => SCENARIOS
                 .get(at)
@@ -171,8 +193,16 @@ impl Command {
                 // why: as the signalling keys, none of these may act behind a dialog.
                 Self::SaveLog | Self::Summary => is_live(ShortcutId::OperateLog, state),
                 // why: these replace the documents, which no dialog may have done behind it.
-                Self::Scenario(_) | Self::Home | Self::NewRailway | Self::Saves => {
-                    is_live(ShortcutId::Help, state)
+                Self::Scenario(_)
+                | Self::Home
+                | Self::NewRailway
+                | Self::Saves
+                | Self::Tutorial(_) => is_live(ShortcutId::Help, state),
+                Self::ImportRailos => {
+                    state.mode != AppMode::Operate && is_live(ShortcutId::Help, state)
+                }
+                Self::ExportRailos => {
+                    state.mode == AppMode::Timetable && is_live(ShortcutId::Help, state)
                 }
                 Self::SaveRailwayAs => {
                     state.mode == AppMode::Railway && is_live(ShortcutId::Help, state)
@@ -189,6 +219,8 @@ impl Command {
                 | Self::Tool(_)
                 | Self::Toggle(_)
                 | Self::Theme(_)
+                | Self::SaveFormat(_)
+                | Self::CheckUpdates
                 | Self::CloseWindow
                 | Self::Minimize
                 | Self::ZoomWindow => true,

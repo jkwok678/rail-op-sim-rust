@@ -1,0 +1,175 @@
+name: Release (macOS)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      universal:
+        description: "Build a universal binary (arm64 + x86_64)"
+        type: boolean
+        default: true
+      prerelease:
+        description: "Mark GitHub Release as a prerelease (unused unless run on a tag)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  macos:
+    name: Build, package and release (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+      APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+      APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.universal }}" = "true" ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          fi
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag matches Cargo.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          CARGO_VERSION="$(python3 -c '
+          section = ""
+          for raw in open("Cargo.toml", encoding="utf-8"):
+              line = raw.split("#", 1)[0].strip()
+              if line.startswith("[") and line.endswith("]"):
+                  section = line[1:-1].strip()
+              elif section == "workspace.package" and line.startswith("version"):
+                  print(line.partition("=")[2].strip().strip("\x27\""))
+                  break
+          ')"
+          echo "Tag version:   $TAG_VERSION"
+          echo "Cargo version: $CARGO_VERSION"
+          if [ "$TAG_VERSION" != "$CARGO_VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version $CARGO_VERSION"
+            exit 1
+          fi
+
+      - name: Import Apple Developer ID certificate (when configured)
+        id: signing
+        if: env.APPLE_CERTIFICATE_P12 != '' && env.APPLE_CERTIFICATE_PASSWORD != ''
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          CERT_PATH="$RUNNER_TEMP/developer-id.p12"
+
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          rm -f "$CERT_PATH"
+
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "has_signing=true" >> "$GITHUB_OUTPUT"
+
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            DETECTED="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)"
+            if [ -n "$DETECTED" ]; then
+              echo "APPLE_SIGNING_IDENTITY=$DETECTED" >> "$GITHUB_ENV"
+            fi
+          fi
+
+      - name: Prepare Apple notarization credentials (when configured)
+        id: notary
+        if: steps.signing.outputs.has_signing == 'true'
+        run: |
+          set -euo pipefail
+          if [ -n "${APPLE_NOTARY_KEY:-}" ] && [ -n "${APPLE_NOTARY_KEY_ID:-}" ] && [ -n "${APPLE_NOTARY_ISSUER:-}" ]; then
+            KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+            printf '%s' "$APPLE_NOTARY_KEY" | base64 --decode > "$KEY_PATH"
+            chmod 600 "$KEY_PATH"
+            echo "APPLE_NOTARY_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+            echo "has_notary=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+            echo "has_notary=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notary=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bundle, sign, notarize and package macOS app
+        run: |
+          set -euo pipefail
+          ARGS=(--out dist --dmg --zip --manifest --repo "$GITHUB_REPOSITORY")
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.universal }}" = "true" ]; then
+            ARGS+=(--universal)
+          fi
+          if [ "${{ steps.signing.outputs.has_signing }}" = "true" ]; then
+            ARGS+=(--sign)
+          else
+            echo "::notice::Apple Developer signing secrets are not configured; producing an ad-hoc signed build."
+          fi
+          if [ "${{ steps.notary.outputs.has_notary }}" = "true" ]; then
+            ARGS+=(--notarize)
+          fi
+          ./scripts/bundle-macos.sh "${ARGS[@]}"
+
+      - name: Clean up temporary keychain and notary key
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rail-ops-sim-macos
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS.txt
+            dist/latest.json
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          FILES=(dist/*.dmg dist/*.zip dist/SHA256SUMS.txt dist/latest.json)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
+          else
+            # why: the bash on macOS calls an empty list unset, hence the ${EXTRA[@]+...} below.
+            EXTRA=()
+            if [ "${{ inputs.prerelease }}" = "true" ] || echo "$GITHUB_REF_NAME" | grep -q '-'; then
+              EXTRA+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" \
+              --title "Rail Ops Sim $GITHUB_REF_NAME" \
+              --generate-notes \
+              ${EXTRA[@]+"${EXTRA[@]}"}
+          fi

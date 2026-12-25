@@ -78,7 +78,7 @@ fn extension(format: DocumentFileFormat) -> &'static str {
 }
 
 /// Where a file dialog starts: beside `file`, or else with the player's documents.
-fn folder_of(file: Option<&Path>) -> PathBuf {
+pub(super) fn folder_of(file: Option<&Path>) -> PathBuf {
     file.and_then(Path::parent)
         .map(Path::to_path_buf)
         .or_else(dirs::document_dir)

@@ -478,7 +478,8 @@ fn the_menu_bar_has_the_web_apps_names(cx: &mut TestAppContext) {
             "Session",
             "Routes",
             "View",
-            "Window"
+            "Window",
+            "Help"
         ]
     );
     assert_eq!(Command::Key(ShortcutId::ZoomIn).tooltip(), "Zoom in (=)");

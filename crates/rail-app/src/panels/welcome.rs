@@ -26,6 +26,7 @@ pub struct Welcome {
     timetables: Vec<Entity<SelectState<Vec<SharedString>>>>,
     upload: Upload,
     saves: Saves,
+    tutorials_open: bool,
     name: Entity<InputState>,
     new_name: Entity<InputState>,
     watched: Option<(EntityId, Subscription)>,
@@ -78,6 +79,7 @@ impl Welcome {
             timetables,
             upload: Upload::default(),
             saves: Saves::default(),
+            tutorials_open: false,
             name,
             new_name,
             watched: None,
@@ -92,6 +94,9 @@ impl Welcome {
                 let subscription = cx.observe(&saver, |_, _, cx| cx.notify());
                 (saver.entity_id(), subscription)
             });
+        }
+        if !app.read(cx).home_open() {
+            self.tutorials_open = false;
         }
         self.saves_follow(window, cx);
         cx.notify();
@@ -110,6 +115,9 @@ impl Welcome {
     pub fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.app.read(cx).saves_open() {
             self.escape_saves(window, cx);
+        } else if self.tutorials_open {
+            self.tutorials_open = false;
+            cx.notify();
         } else {
             self.close_home(cx);
         }
@@ -169,7 +177,11 @@ impl Render for Welcome {
         if app.saves_open() {
             self.saves_dialog(cx).into_any_element()
         } else if app.home_open() {
-            self.home_screen(cx).into_any_element()
+            if self.tutorials_open {
+                self.tutorials_screen(cx).into_any_element()
+            } else {
+                self.home_screen(cx).into_any_element()
+            }
         } else {
             Empty.into_any_element()
         }

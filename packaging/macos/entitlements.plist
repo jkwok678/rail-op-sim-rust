@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Minimal Hardened Runtime entitlements for Rail Ops Sim.
+  GPUI renders via Metal (out-of-process MTLCompilerService) and audio playback
+  uses /usr/bin/afplay (CoreAudio output only), so no JIT, unsigned-memory,
+  library-validation, or device-capture exceptions are required.
+-->
+<plist version="1.0">
+<dict/>
+</plist>

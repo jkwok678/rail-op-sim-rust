@@ -3,6 +3,18 @@
 use super::*;
 
 impl Shell {
+    pub(super) fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.update_task = cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_spawn(async { updates::check_for_updates() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.update_notice = Some(result);
+                cx.notify();
+            });
+        });
+    }
+
     pub(super) fn drop_answered_notice(&mut self, cx: &App) {
         if let Some(mode) = self.blocked_notice
             && self.refusal(mode, cx).is_none()
@@ -30,6 +42,103 @@ impl Shell {
         });
 
         let mut notices = Vec::new();
+        if let Some(import_notice) = &self.import_notice {
+            notices.push(panels::railos_dialog::import_warnings_notice(
+                import_notice,
+                cx.listener(|this, _, _, cx| {
+                    if let Some(notice) = &mut this.import_notice {
+                        notice.expanded = !notice.expanded;
+                        cx.notify();
+                    }
+                }),
+                cx.listener(|this, _, window, cx| {
+                    this.import_notice = None;
+                    this.focus.focus(window, cx);
+                    cx.notify();
+                }),
+                cx,
+            ));
+        }
+        if let Some(update) = self.update_notice.clone() {
+            let (id, text, is_error, download_url) = match update {
+                UpdateCheck::UpToDate { current } => (
+                    "update-notice-ok",
+                    format!("Rail Ops Sim {current} is up to date."),
+                    false,
+                    None,
+                ),
+                UpdateCheck::Available {
+                    latest,
+                    download_url,
+                    ..
+                } => (
+                    "update-notice-available",
+                    format!("Rail Ops Sim {latest} is available."),
+                    false,
+                    Some(download_url),
+                ),
+                UpdateCheck::Failed(message) => (
+                    "update-notice-failed",
+                    format!("Could not check for updates: {message}"),
+                    true,
+                    None,
+                ),
+            };
+            let card = div()
+                .id(id)
+                .aria_label(text.clone())
+                .occlude()
+                .flex()
+                .items_center()
+                .gap_3()
+                .w_full()
+                .px_3()
+                .py_1p5()
+                .rounded_lg()
+                .border_1()
+                .border_color(if is_error {
+                    cx.theme().warning
+                } else {
+                    cx.theme().border
+                })
+                .bg(cx.theme().background)
+                .shadow_sm()
+                .text_xs()
+                .child(div().flex_1().min_w_0().child(text))
+                .children(download_url.map(|url| {
+                    Button::new("update-download")
+                        .outline()
+                        .xsmall()
+                        .label("Download\u{2026}")
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            let url = url.clone();
+                            this.update_task = cx.spawn_in(window, async move |this, cx| {
+                                let opened = cx
+                                    .background_spawn(async move { updates::open_download(&url) })
+                                    .await;
+                                if let Err(error) = opened {
+                                    let _ = this.update(cx, |this, cx| {
+                                        this.set_problem(Some(error.into()), cx);
+                                    });
+                                }
+                            });
+                        }))
+                }))
+                .child(
+                    Button::new("update-dismiss")
+                        .link()
+                        .xsmall()
+                        .label("Dismiss")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.update_notice = None;
+                            this.focus.focus(window, cx);
+                            cx.notify();
+                        })),
+                )
+                .test_support()
+                .into_any_element();
+            notices.push(card);
+        }
         if let Some(problem) = problem {
             notices.push(
                 div()

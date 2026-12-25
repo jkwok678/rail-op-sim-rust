@@ -187,9 +187,9 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | E2 | Cut, copy, paste, shift, sort, reverse, expand | | 4 | E1 | yes |
 | E3 | Text and spreadsheet export, analysis | | 5 | E1 | yes |
 | **F** | **Finishing** | | **about 19** | | |
-| F1 | RailOS `.rly` and `.ttb` import, `.ttb` export | 1,750 | 9 | B2 | 0 |
-| F2 | Tutorials, shortcuts list, settings | | 8 | D3, E1 | 0 |
-| F3 | Signed macOS app and updates | | 2 | C6 | 0 |
+| F1 | RailOS `.rly` and `.ttb` import, `.ttb` export | 1,750 | 9 | B2 | yes |
+| F2 | Tutorials, shortcuts list, settings | | 8 | D3, E1 | yes |
+| F3 | Signed macOS app and updates | | 2 | C6 | yes |
 
 **Order:** A, B, C, then D and E in either order. A4 and F1 stand alone and can go in whenever there is a gap.
 
@@ -319,6 +319,13 @@ The rules move to `rail-editor` as plain functions over the document, so they ar
 
 - **F1** ports the fuzz tests with the importer. Both importers must give the same documents and warnings for the files in `test-data/`.
 - **F3** needs a paid Apple developer account to sign the app. Start on it during C.
+
+**What F showed** (2026-12-25).
+- **RailOS parity:** `rail-core::railos` and `rail-cli` convert `test-data/Lea Valley.rly` and `test-data/Lea Valley Lines 2022.ttb` to the exact same JSON documents and warnings as the TypeScript importer, and `.ttb` export matches the web app's writer byte for byte (144,733 bytes on Lea Valley). The property/fuzz tests are ported with `proptest`. In the app, the RailOS import dialog converts `.rly`/`.ttb` and picture files, saves JSON/YAML copies or opens them in the editor, and shows collapsible import/export warning notices; Welcome and Open also read `.rly`/`.ttb` directly.
+- **Tutorials, shortcuts and settings:** all five interactive lessons (*Run a railway*, *Build a railway*, *Write a timetable*, *Pass two trains*, and *Take control of a train*) live in `rail-session::tutorials`, chain from one to the next, and run behind the floating tutorial card from the Welcome screen or the Help menu. The Settings menu and View menu also let you pick the default save format (YAML or JSON).
+- **macOS packaging and updates:** `scripts/bundle-macos.sh` builds `Rail Ops Sim.app` (with `Info.plist`, hardened-runtime `entitlements.plist`, and a generated `AppIcon.icns`), `.dmg`, `.zip`, `SHA256SUMS.txt` and `latest.json`. Locally it ad-hoc signs and verifies with `codesign --verify --deep --strict`; `.github/workflows/release.yml` performs full Developer ID signing and Apple notarization once Apple credentials are added as repository secrets. Help → Check for Updates checks `latest.json` off the main thread.
+
+**Left for later:** signing and notarizing an official macOS release waits on an Apple Developer ID account and repository secrets (documented in [docs/RELEASE.md](docs/RELEASE.md)). Hands-on testing in the real window is still needed for the editors, tutorials, trackpad pinch, warning sound and 120 Hz panning.
 
 ## Later, maybe
 

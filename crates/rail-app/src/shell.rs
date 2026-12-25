@@ -8,10 +8,12 @@ mod mode_switcher;
 mod model;
 mod notices;
 mod open;
+mod railos;
 mod replace_dialog;
 mod shortcuts_dialog;
 mod timetable;
 mod toolbar;
+mod tutorial;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -71,18 +73,23 @@ use crate::{
     menus,
     operate::{self, Operation},
     panels::{
+        self,
         builder::Builder,
         dialogs::Dialogs,
         operate_panel::OperatePanel,
         overlays,
+        railos_dialog::RailosDialogModel,
         timetable::panel::{SaveAnalysis, TimetablePanel},
         welcome::Welcome,
     },
+    railos_import::ImportNotice,
     railway::Source,
     saving::Saver,
     scene::MapScene,
     settings::{Settings, ThemeChoice},
     side_panel, status_bar, theme,
+    tutorial::TutorialController,
+    updates::{self, UpdateCheck},
 };
 
 pub const APP_NAME: &str = "rail-op-sim";
@@ -145,6 +152,12 @@ pub struct Shell {
     writing: Task<()>,
     /// The picture being made, if one is.
     imaging: Option<Task<()>>,
+    railos: RailosDialogModel,
+    import_notice: Option<ImportNotice>,
+    railos_task: Task<()>,
+    tutorial: TutorialController,
+    update_notice: Option<UpdateCheck>,
+    update_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -258,6 +271,12 @@ impl Shell {
             saving: Task::ready(()),
             writing: Task::ready(()),
             imaging: None,
+            railos: RailosDialogModel::default(),
+            import_notice: None,
+            railos_task: Task::ready(()),
+            tutorial: TutorialController::new(),
+            update_notice: None,
+            update_task: Task::ready(()),
             _subscriptions: subscriptions,
         };
         shell.apply_settings(window, cx);
@@ -364,6 +383,7 @@ impl Shell {
                 app.change_settings(|settings| settings.show_directions = shown, cx);
             });
         }
+        self.tutorial.on_editor_change(self.editor(cx).read(cx));
         self.drop_answered_notice(cx);
         cx.notify();
     }
@@ -407,6 +427,7 @@ impl Shell {
         let dialogs = panel!(Dialogs);
         let observe = cx.observe(&session, |this, session, cx| {
             operate::feed(&session, &this.map, cx);
+            this.tutorial.on_session_view(session.read(cx).view.clone());
             cx.notify();
         });
         self.operating = Some(Operating {
@@ -493,6 +514,7 @@ impl Shell {
             AppEvent::NewRailway => self.new_railway(window, cx),
             AppEvent::NewTimetable => self.new_timetable(window, cx),
             AppEvent::SaveRailway { choose } => self.save_railway(*choose, window, cx),
+            AppEvent::StartTutorial(lesson) => self.start_tutorial(*lesson, window, cx),
         }
     }
 
@@ -662,11 +684,13 @@ impl Render for Shell {
             .children(
                 (mode == AppMode::Railway)
                     .then(|| div().absolute().inset_0().child(self.builder.clone())),
-            );
+            )
+            .children(self.render_tutorial_card(mode, window, cx));
         let question = self
             .question
             .as_ref()
             .map(|question| replace_dialog::question_dialog(question, cx));
+        let railos_overlay = self.railos.open.then(|| self.render_railos_dialog(cx));
         let status = status_bar::status_bar(self, self.shown_problem, self.focus.clone(), cx);
         div()
             .size_full()
@@ -691,6 +715,7 @@ impl Render for Shell {
             .child(status)
             .children(dialogs)
             .child(self.welcome.clone())
+            .children(railos_overlay)
             .children(question)
             .children(shortcuts)
     }

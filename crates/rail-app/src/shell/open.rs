@@ -2,23 +2,64 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{prelude::*, *};
 use rail_session::{
     documents::{check_operate, open_timetable},
     saves::AppMode,
 };
+use url::Url;
 
 use super::{
     RailwayDocument, Shell, TimetableDocument,
     flow::{Ask, FailureAt, NewTimetable, Opened, Railway, asks},
 };
-use crate::railway::{self, OpenError, Source};
+use crate::{
+    railos_import::{ImportNotice, is_railos_path},
+    railway::{self, OpenError, Source},
+};
+
+fn paths_of(urls: &[String]) -> Vec<PathBuf> {
+    urls.iter()
+        .filter_map(|url| Url::parse(url).ok())
+        .filter(|url| url.scheme() == "file")
+        .filter_map(|url| url.to_file_path().ok())
+        .collect()
+}
 
 impl Shell {
     /// Loads off the main thread and shows what was opened, ready to operate if
     /// it can be. If it cannot be loaded, what is open stays and the reason is shown.
     pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
         self.open_source(source, None, window, cx);
+    }
+
+    /// Opens the files the system sends, as when one is double-clicked in Finder.
+    pub fn open_sent(
+        mut sent: mpsc::UnboundedReceiver<Vec<String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(urls) = sent.next().await {
+                let mut paths = paths_of(&urls);
+                let source = match paths.len() {
+                    0 => continue,
+                    1 => paths.pop().map(Source::File),
+                    _ => Some(Source::Files(paths)),
+                };
+                let opened = this.update_in(cx, |this, window, cx| {
+                    if let Some(source) = source {
+                        this.railos.close();
+                        this.open(source, window, cx);
+                    }
+                });
+                if opened.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Opens what was picked in the file dialog, which leaves the mode as it is.
@@ -59,6 +100,38 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.load(FailureAt::Timetable, window, cx, move || {
+            if is_railos_path(&path) {
+                let loaded = railway::load(&Source::File(path))?;
+                let import_notice = (!loaded.warnings.is_empty()).then_some(ImportNotice {
+                    file_names: loaded.imported_names,
+                    warnings: loaded.warnings,
+                    exported: false,
+                    expanded: false,
+                });
+                let timetable = loaded
+                    .timetable
+                    .ok_or_else(|| OpenError::Railos("Pick a .ttb timetable file.".to_owned()))?;
+                return Ok(Opened {
+                    ask: Ask::Replace {
+                        title: "Open this timetable?".to_owned(),
+                        confirm: "Replace timetable",
+                    },
+                    session_lost: false,
+                    railway: None,
+                    timetable: Some(NewTimetable {
+                        timetable: timetable.timetable,
+                        document: TimetableDocument {
+                            format: timetable.format,
+                            path: None,
+                        },
+                    }),
+                    mode: AppMode::Timetable,
+                    snapshot: None,
+                    from_files: true,
+                    import_notice,
+                    start_tutorial: None,
+                });
+            }
             let file = open_timetable(&path)?;
             Ok(Opened {
                 ask: Ask::Replace {
@@ -77,6 +150,8 @@ impl Shell {
                 mode: AppMode::Timetable,
                 snapshot: None,
                 from_files: true,
+                import_notice: None,
+                start_tutorial: None,
             })
         });
     }
@@ -122,16 +197,24 @@ impl Shell {
             };
             // why: a scenario's timetable has no file of the player's to save to.
             let timetable_path = loaded.timetable.as_ref().and_then(|file| match &source {
-                Source::File(path) => Some(path.clone()),
+                Source::File(path) if !is_railos_path(path) => Some(path.clone()),
                 Source::Files(paths) => paths
                     .iter()
                     .rev()
                     .find(|path| {
-                        path.file_name()
-                            .is_some_and(|name| name.to_string_lossy() == file.name.as_str())
+                        !is_railos_path(path)
+                            && path
+                                .file_name()
+                                .is_some_and(|name| name.to_string_lossy() == file.name.as_str())
                     })
                     .cloned(),
-                Source::Bundled | Source::Scenario { .. } => None,
+                Source::File(_) | Source::Bundled | Source::Scenario { .. } => None,
+            });
+            let import_notice = (!loaded.warnings.is_empty()).then_some(ImportNotice {
+                file_names: loaded.imported_names,
+                warnings: loaded.warnings,
+                exported: false,
+                expanded: false,
             });
             Ok(Opened {
                 ask,
@@ -139,6 +222,8 @@ impl Shell {
                 mode,
                 snapshot: None,
                 from_files: true,
+                import_notice,
+                start_tutorial: None,
                 timetable: loaded.timetable.map(|file| NewTimetable {
                     timetable: file.timetable,
                     document: TimetableDocument {

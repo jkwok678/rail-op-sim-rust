@@ -181,6 +181,18 @@ pub fn status_bar(
             .icon(Lucide::SaveAll)
             .accessibility_label(command.label())
     });
+    let import_railos = (!operating).then(|| {
+        run("import-railos", Command::ImportRailos, cx)
+            .icon(Lucide::FileInput)
+            .tooltip("Import from RailOS (.rly / .ttb)")
+            .accessibility_label("Import from RailOS (.rly / .ttb)")
+    });
+    let export_railos = writing.then(|| {
+        run("export-railos", Command::ExportRailos, cx)
+            .icon(Lucide::FileOutput)
+            .tooltip("Export for RailOS (.ttb). Track positions only match the original RailOS railway (.rly).")
+            .accessibility_label("Export for RailOS (.ttb)")
+    });
     let exports: Vec<_> = [
         (
             "export-text-list",
@@ -253,6 +265,15 @@ pub fn status_bar(
                     Box::new(Run(Command::Theme(choice))),
                 );
             }
+            menu = menu.separator();
+            for format in [DocumentFileFormat::Json, DocumentFileFormat::Yaml] {
+                let command = Command::SaveFormat(format);
+                menu = menu.menu_with_check(
+                    command.label(),
+                    settings.save_format == format,
+                    Box::new(Run(command)),
+                );
+            }
             menu
         });
     let dark = cx.theme().is_dark();
@@ -314,6 +335,8 @@ pub fn status_bar(
                 .children(new_document)
                 .child(save)
                 .children(save_as)
+                .children(import_railos)
+                .children(export_railos)
                 .child(save_image)
                 .children(exports)
                 .child(menu)

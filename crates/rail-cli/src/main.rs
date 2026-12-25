@@ -1,12 +1,19 @@
 //! Checks and converts railway files.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use rail_cli::replay;
 use rail_core::map::RailMap;
-use rail_core::timetable::{Timetable, TimetableIssue, has_errors, validate_timetable};
+use rail_core::railos::{
+    convert_railos_railway, convert_railos_timetable, decode_railos_text, encode_railos_text,
+    write_railos_timetable,
+};
+use rail_core::timetable::{
+    Timetable, TimetableIssue, has_errors, parse_timetable, validate_timetable,
+};
 
-const USAGE: &str = "usage: rail-cli check <railway.yaml> [<timetable.yaml>] | rail-cli convert <in.yaml> <out.yaml> | rail-cli replay [--no-view] [--time] <recording.json.gz>...";
+const USAGE: &str = "usage: rail-cli check <railway.yaml> [<timetable.yaml>] | rail-cli convert <in.yaml> <out.yaml> | rail-cli import-rly <in.rly> <out.yaml|json> | rail-cli import-ttb <in.ttb> <out.yaml|json> | rail-cli export-ttb <in.yaml|json> <out.ttb> | rail-cli replay [--no-view] [--time] <recording.json.gz>...";
 
 fn load(path: &str) -> Result<RailMap, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
@@ -58,6 +65,72 @@ fn check_timetable(railway: &str, path: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_json_path(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+}
+
+fn print_warnings(path: &str, warnings: &[String]) {
+    for warning in warnings {
+        eprintln!("warning: {path}: {warning}");
+    }
+}
+
+fn import_rly(input: &str, output: &str) -> Result<(), String> {
+    let bytes = std::fs::read(input).map_err(|error| format!("{input}: {error}"))?;
+    let text = decode_railos_text(&bytes);
+    let result = convert_railos_railway(&text, &[]).map_err(|error| format!("{input}: {error}"))?;
+    print_warnings(input, &result.warnings);
+    let serialized = if is_json_path(output) {
+        serde_json::to_string_pretty(&result.map.to_serialized())
+            .map_err(|error| format!("{input}: {error}"))?
+    } else {
+        result
+            .map
+            .to_yaml()
+            .map_err(|error| format!("{input}: {error}"))?
+    };
+    std::fs::write(output, serialized).map_err(|error| format!("{output}: {error}"))
+}
+
+fn import_ttb(input: &str, output: &str) -> Result<(), String> {
+    let bytes = std::fs::read(input).map_err(|error| format!("{input}: {error}"))?;
+    let text = decode_railos_text(&bytes);
+    let title = Path::new(input)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .filter(|stem| !stem.is_empty());
+    let result =
+        convert_railos_timetable(&text, title).map_err(|error| format!("{input}: {error}"))?;
+    print_warnings(input, &result.warnings);
+    let serialized = if is_json_path(output) {
+        serde_json::to_string_pretty(&result.timetable)
+            .map_err(|error| format!("{input}: {error}"))?
+    } else {
+        result
+            .timetable
+            .to_yaml()
+            .map_err(|error| format!("{input}: {error}"))?
+    };
+    std::fs::write(output, serialized).map_err(|error| format!("{output}: {error}"))
+}
+
+fn export_ttb(input: &str, output: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(input).map_err(|error| format!("{input}: {error}"))?;
+    let timetable = if is_json_path(input) {
+        let value: serde_json::Value =
+            serde_json::from_str(&text).map_err(|error| format!("{input}: {error}"))?;
+        parse_timetable(value).map_err(|error| format!("{input}: {error}"))?
+    } else {
+        Timetable::from_yaml(&text).map_err(|error| format!("{input}: {error}"))?
+    };
+    let written = write_railos_timetable(&timetable);
+    print_warnings(input, &written.warnings);
+    let bytes = encode_railos_text(&written.text);
+    std::fs::write(output, bytes).map_err(|error| format!("{output}: {error}"))
+}
+
 fn convert(input: &str, output: &str) -> Result<(), String> {
     let text = load(input)?
         .to_yaml()
@@ -77,6 +150,9 @@ fn main() -> ExitCode {
         ["check", path] => check(path).map(drop),
         ["check", railway, timetable] => check_timetable(railway, timetable),
         ["convert", input, output] => convert(input, output),
+        ["import-rly", input, output] => import_rly(input, output),
+        ["import-ttb", input, output] => import_ttb(input, output),
+        ["export-ttb", input, output] => export_ttb(input, output),
         ["replay", files @ ..] => match replay::command(files) {
             Some(true) => Ok(()),
             Some(false) => Err("not every recording matches".to_owned()),
