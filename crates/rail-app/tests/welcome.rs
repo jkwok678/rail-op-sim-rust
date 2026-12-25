@@ -16,7 +16,9 @@ use rail_app::{
 use rail_session::{
     documents::SCENARIOS,
     messages::{FromEngine, ToEngine},
-    saves::{AUTOSAVE_ID, AUTOSAVE_NAME, session_lost_message},
+    saves::{
+        AUTOSAVE_ID, AUTOSAVE_NAME, AppMode, SaveContents, SavedDocuments, session_lost_message,
+    },
 };
 use rail_sim::types::{CommandResult, RunState};
 
@@ -380,4 +382,24 @@ fn a_save_is_opened_after_the_questions_it_raises(cx: &mut TestAppContext) {
     assert_eq!(flags(&shell, cx), (false, false));
     assert_eq!(fake.sources.borrow().len(), 2);
     assert_eq!(fake.ended.get(), 1);
+}
+
+/// why: a railway takes the name of its file, and a long one once pushed the button out of the box.
+#[gpui_kit::test]
+fn a_long_name_leaves_the_resume_button_in_reach(cx: &mut TestAppContext) {
+    start(cx);
+    let folder = Folder::new();
+    let documents = SavedDocuments {
+        name: format!("{}.railway.yaml", "Llandudno Junction ".repeat(12)),
+        ..documents()
+    };
+    folder
+        .store()
+        .write(AUTOSAVE_ID, AUTOSAVE_NAME, |_| {
+            SaveContents::new(AppMode::Operate, false, Some(snapshot()), Some(documents))
+        })
+        .unwrap();
+    let (shell, cx) = window(&folder.0, None, cx);
+    click("resume", cx);
+    assert!(session(&shell, cx).is_some());
 }

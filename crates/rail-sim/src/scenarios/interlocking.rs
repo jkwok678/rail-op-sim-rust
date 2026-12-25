@@ -7,7 +7,7 @@ use proptest::test_runner::TestRunner;
 use rail_core::timetable::Cell;
 
 use super::harness::{Harness, run_scenario};
-use super::operations::{LockAhead, Op, Scenario, Working, failing_scenario, scenario};
+use super::operations::{LockAhead, Op, Scenario, TrainOrder, Working, failing_scenario, scenario};
 use super::railways::{Entry, LINKED_LINE, SIGNALLED_LOOP, SIGNALS_IN_A_ROW};
 use super::{cases, samples};
 use crate::fixtures::{cell, line, session_with, t, timetable};
@@ -241,4 +241,46 @@ fn a_train_derails_in_the_same_step_as_another_runs_into_it() {
     });
     let played = run_scenario(&on_the_loop(placed, vec![lock_ahead]), false, None).unwrap();
     assert_eq!(statuses(&played), [TrainStatus::Crashed; 2]);
+}
+
+/// why: it had not gone through the points, so turning round on them is no derailment. The rules once took it for one.
+#[test]
+fn a_train_stopped_on_points_set_against_it_may_turn_round_and_leave() {
+    let order = |order| Op::Train { order, pick: 0 };
+    let ops = vec![
+        order(TrainOrder::TakeControl),
+        order(TrainOrder::ChangeDirection),
+        order(TrainOrder::StepForward),
+        Op::Advance { steps: 600 },
+        order(TrainOrder::ChangeDirection),
+        order(TrainOrder::StepForward),
+        Op::Advance { steps: 600 },
+    ];
+    let scenario = Scenario {
+        placed: vec![entry(cell(3, 1), cell(4, 1))],
+        ..on_the_loop([entry(cell(3, 1), cell(4, 1)); 2], ops)
+    };
+    let played = run_scenario(&scenario, false, None).unwrap();
+    let state = played.engine.state();
+    assert_eq!(state.counters.derailments, 0.0);
+    let front = state.trains.iter().next().unwrap().segs.last().unwrap();
+    assert_ne!(played.engine.graph()[front.node].cell, cell(2, 0));
+}
+
+/// why: no signal stands between them, so the one behind runs into the other's tail. The rules once blamed the train ahead, as it came into its next cell in the same step.
+#[test]
+fn a_train_run_into_from_behind_is_not_at_fault() {
+    let scenario = Scenario {
+        railway: LINKED_LINE,
+        workings: Vec::new(),
+        placed: vec![entry(cell(2, 0), cell(3, 0)), entry(cell(0, 3), cell(1, 3))],
+        running: true,
+        ops: vec![
+            Op::Command(SimCommand::SetAllAutoRoutes),
+            Op::Advance { steps: 200 },
+        ],
+    };
+    let played = run_scenario(&scenario, true, None).unwrap();
+    assert_eq!(statuses(&played), [TrainStatus::Crashed; 2]);
+    assert!(played.disrupted);
 }

@@ -1,15 +1,16 @@
 //! What floats over the map: opening, panning and zooming.
 
 use gpui_kit::{
+    assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, IconName, Sizable as _,
+        ActiveTheme as _, Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         slider::Slider,
     },
     prelude::*,
     *,
 };
-use rail_session::shortcuts::ShortcutId;
+use rail_session::{saves::AppMode, shortcuts::ShortcutId};
 
 use super::Shell;
 use crate::commands::{Command, Pan};
@@ -40,13 +41,21 @@ fn run_button(id: &'static str, command: Command, cx: &mut Context<Shell>) -> Bu
         .on_click(cx.listener(move |shell, _, window, cx| shell.run(command, window, cx)))
 }
 
-pub(super) fn open_bar(cx: &mut Context<Shell>) -> Div {
+/// why: loading would swap the map under the running session, so it is dead while operating.
+pub(super) fn open_bar(mode: AppMode, cx: &mut Context<Shell>) -> Div {
+    let operating = mode == AppMode::Operate;
+    let tooltip = if operating {
+        "Load \u{2014} leave operate mode to load a railway or timetable".to_owned()
+    } else {
+        Command::Key(ShortcutId::Load).tooltip()
+    };
     let open = Button::new("open")
         .ghost()
         .small()
         .icon(IconName::FolderOpen)
         .label("Open\u{2026}")
-        .tooltip(Command::Key(ShortcutId::Load).tooltip())
+        .tooltip(tooltip)
+        .disabled(operating)
         .on_click(cx.listener(|shell, _, _, cx| shell.choose_files(cx)));
     card(cx).left_4().top_4().child(open)
 }
@@ -96,10 +105,20 @@ pub(super) fn zoom_bar(shell: &Shell, cx: &mut Context<Shell>) -> Div {
     )
     .absolute()
     .size_0();
+    let railway = shell.app().read(cx).mode() == AppMode::Railway;
+    let go_home = run_button("go-home", Command::Key(ShortcutId::GoHome), cx)
+        .icon(Lucide::MapPin)
+        .accessibility_label(Command::Key(ShortcutId::GoHome).label());
+    let set_home = railway.then(|| {
+        run_button("set-home", Command::Key(ShortcutId::SetHome), cx)
+            .icon(Lucide::MapPinPlus)
+            .accessibility_label(Command::Key(ShortcutId::SetHome).label())
+    });
     card(cx)
         .right_4()
         .bottom_4()
-        .child(run_button("go-home", Command::Key(ShortcutId::GoHome), cx).icon(IconName::Map))
+        .child(go_home)
+        .children(set_home)
         .child(run_button("fit", Command::Key(ShortcutId::FitToView), cx).icon(IconName::Maximize))
         .child(run_button("zoom-out", Command::Key(ShortcutId::ZoomOut), cx).icon(IconName::Minus))
         .child(div().w_24().child(slider))

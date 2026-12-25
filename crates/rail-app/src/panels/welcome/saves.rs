@@ -14,8 +14,8 @@ use gpui_kit::{
 use rail_session::{
     messages::RequestId,
     saves::{
-        AUTOSAVE_ID, AppMode, DamagedSave, SaveContents, SaveError, SaveRecord, SaveStore,
-        checked_name, new_save_id, saved_at, session_lost_message,
+        AUTOSAVE_ID, DamagedSave, SaveContents, SaveError, SaveRecord, SaveStore, checked_name,
+        new_save_id, saved_at, session_lost_message,
     },
 };
 
@@ -23,7 +23,7 @@ use super::{Welcome, backdrop, card, line};
 
 const DESCRIPTION: &str = "Saves are copies kept on this computer. Opening one does not change it.";
 const NO_STORE: &str = "Your saves could not be read. This computer cannot store saves.";
-const NOTHING_OPEN: &str = "Nothing was saved. Open a railway and a timetable first.";
+const NOTHING_OPEN: &str = "Nothing was saved. Build or open a railway first.";
 const DAMAGED_NAME: &str = "Damaged save";
 
 /// What the dialog is asking about.
@@ -239,7 +239,7 @@ impl Welcome {
             move |store| {
                 store.write(&id, &name, |_| {
                     SaveContents::new(
-                        AppMode::Operate,
+                        present.mode,
                         present.session_failed,
                         present.snapshot,
                         Some(present.documents),

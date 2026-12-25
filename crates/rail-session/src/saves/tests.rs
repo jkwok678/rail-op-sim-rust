@@ -33,7 +33,7 @@ fn documents() -> SavedDocuments {
     let (railway, timetable) = load_scenario(&TUTORIAL, TUTORIAL.default_timetable).unwrap();
     SavedDocuments {
         name: railway.name,
-        railway: railway.data,
+        railway: railway.map,
         timetable: timetable.timetable,
         save_format: DocumentFileFormat::Json,
     }
@@ -93,7 +93,10 @@ fn round_trips_the_documents_the_mode_and_the_session() {
     assert_eq!(opened.record.name, "Monday");
     assert_eq!(opened.record.mode, AppMode::Operate);
     assert_eq!(opened.record.documents_at, stamp);
-    assert_eq!(opened.documents.railway, documents().railway);
+    assert_eq!(
+        opened.documents.railway.to_serialized(),
+        documents().railway.to_serialized()
+    );
     assert_eq!(opened.documents.timetable, documents().timetable);
     assert_eq!(opened.documents.save_format, DocumentFileFormat::Json);
     assert_eq!(opened.operate, Some(session));
@@ -302,7 +305,10 @@ fn a_session_that_cannot_be_read_costs_only_the_session() {
         fs::write(&path, text).unwrap();
         let opened = store.read("a").unwrap();
         assert!(opened.session_lost(), "{text:.40}");
-        assert_eq!(opened.documents.railway, documents().railway);
+        assert_eq!(
+            opened.documents.railway.to_serialized(),
+            documents().railway.to_serialized()
+        );
     }
     fs::remove_file(&path).unwrap();
     assert!(store.read("a").unwrap().session_lost());

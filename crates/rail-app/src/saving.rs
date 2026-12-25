@@ -14,8 +14,7 @@ use std::{
 
 use futures::{FutureExt as _, channel::oneshot, future::Shared};
 use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
-use rail_core::map::SerializedMap;
-use rail_core::timetable::Timetable;
+use rail_core::timetable::{Timetable, create_empty_timetable};
 use rail_session::{
     autosave::{Autosave, Revisions},
     documents::DocumentFileFormat,
@@ -29,10 +28,20 @@ use rail_sim::snapshot::EngineSnapshot;
 
 use crate::shell::{AppModel, Shell};
 
+/// What tells one state of the documents from another.
+#[derive(PartialEq)]
+struct Documents {
+    /// Of the editor's railway.
+    revision: u64,
+    timetable: Option<Arc<Timetable>>,
+    format: DocumentFileFormat,
+    name: String,
+}
+
 /// What the autosave last saw of the app, to tell whether anything has moved.
-#[derive(Default)]
 struct Seen {
-    documents: Option<(Arc<SerializedMap>, Arc<Timetable>, DocumentFileFormat)>,
+    documents: Documents,
+    mode: AppMode,
     session: Option<EntityId>,
     snapshot: Option<Arc<EngineSnapshot>>,
     failed: bool,
@@ -40,6 +49,7 @@ struct Seen {
 
 /// What a save of the present moment holds.
 pub struct Present {
+    pub mode: AppMode,
     pub documents: SavedDocuments,
     pub snapshot: Option<Arc<EngineSnapshot>>,
     pub session_failed: bool,
@@ -55,8 +65,6 @@ pub struct Saver {
     booted: bool,
     /// The autosave found at the start, until something else is opened.
     offer: Option<Arc<OpenedSave>>,
-    /// An offer being taken up, whose documents need not be written again.
-    taking: Option<Arc<OpenedSave>>,
     /// Ends when all the file work asked for so far has.
     tail: Shared<Task<()>>,
     writing: bool,
@@ -80,24 +88,49 @@ fn now_ms() -> u64 {
         })
 }
 
-/// The documents that are open, if both are.
-fn open_documents(app: &AppModel) -> Option<SavedDocuments> {
-    let (railway, timetable) = (app.railway()?, app.timetable()?);
-    Some(SavedDocuments {
-        name: railway.name.clone(),
-        railway: Arc::clone(&railway.data),
-        timetable: Arc::clone(&timetable.timetable),
-        save_format: railway.format,
-    })
+fn documents_now(app: &AppModel, cx: &App) -> Documents {
+    let document = app.document();
+    Documents {
+        revision: app.editor().read(cx).revision(),
+        timetable: app.timetable().map(|file| Arc::clone(&file.timetable)),
+        format: document.format,
+        name: document.name.clone(),
+    }
 }
 
-fn same_documents(
-    held: &(Arc<SerializedMap>, Arc<Timetable>, DocumentFileFormat),
-    documents: &SavedDocuments,
-) -> bool {
-    Arc::ptr_eq(&held.0, &documents.railway)
-        && Arc::ptr_eq(&held.1, &documents.timetable)
-        && held.2 == documents.save_format
+/// The railway and timetable as they stand. A railway with none has an empty one.
+fn open_documents(app: &AppModel, cx: &App) -> SavedDocuments {
+    let document = app.document();
+    SavedDocuments {
+        name: document.name.clone(),
+        railway: Arc::clone(app.editor().read(cx).map()),
+        timetable: app.timetable().map_or_else(
+            || Arc::new(create_empty_timetable(0.0)),
+            |file| Arc::clone(&file.timetable),
+        ),
+        save_format: document.format,
+    }
+}
+
+/// Whether there is nothing in a save that would be worth taking up.
+fn holds_nothing(documents: &SavedDocuments) -> bool {
+    let map = &documents.railway;
+    map.total_track() == 0
+        && map.named_locations().next().is_none()
+        && map.concourses().next().is_none()
+        && map.parapets().next().is_none()
+        && map.texts().next().is_none()
+        && map.pictures().next().is_none()
+        && documents.timetable.services.is_empty()
+        && documents.timetable.comments.is_empty()
+}
+
+/// why: a session is only good on the railway it was started from.
+fn session_snapshot(app: &AppModel, cx: &App) -> Option<Arc<EngineSnapshot>> {
+    let session = app.session()?.read(cx);
+    Arc::ptr_eq(&session.source().map, app.editor().read(cx).map())
+        .then(|| session.snapshot.clone())
+        .flatten()
 }
 
 fn same_snapshot(a: Option<&Arc<EngineSnapshot>>, b: Option<&Arc<EngineSnapshot>>) -> bool {
@@ -117,23 +150,35 @@ impl Saver {
         shell: &Entity<Shell>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let editor = app.read(cx).editor().clone();
         let subscriptions = vec![
             cx.observe(&app, |this, _, cx| this.note(cx)),
+            cx.observe(&editor, |this, _, cx| this.note(cx)),
             // why: the window is closing, and the session is still here to be written.
             cx.observe_release(shell, |this, _, cx| this.close(cx)),
         ];
         let saver = cx.entity();
         // why: the app's own list holds the saver until it quits, so a write outlives the window.
         App::on_app_quit(cx, move |cx| saver.update(cx, |saver, cx| saver.flush(cx))).detach();
+        // why: what is there at the start is not a change, and must not be written over the offer.
+        let seen = {
+            let app = app.read(cx);
+            Seen {
+                documents: documents_now(app, cx),
+                mode: app.mode(),
+                session: None,
+                snapshot: None,
+                failed: false,
+            }
+        };
         let mut saver = Self {
             app,
             store: SaveStore::new(folder),
             autosave: Autosave::new(Revisions::default()),
             revisions: Revisions::default(),
-            seen: Seen::default(),
+            seen,
             booted: false,
             offer: None,
-            taking: None,
             tail: Task::ready(()).shared(),
             writing: false,
             again: false,
@@ -159,8 +204,11 @@ impl Saver {
                 match read {
                     Ok(Ok(Some(save))) => {
                         let app = this.app.read(cx);
-                        // why: what has been opened meanwhile is newer than the save.
-                        if app.railway().is_none() && app.timetable().is_none() {
+                        // why: what has been done meanwhile is newer than the save.
+                        if app.editor().read(cx).revision() == 0
+                            && app.timetable().is_none()
+                            && !holds_nothing(&save.documents)
+                        {
                             this.written_at = save.record.updated_at;
                             this.offer = Some(Arc::new(save));
                         }
@@ -205,7 +253,7 @@ impl Saver {
             return None;
         }
         let snapshot = session.snapshot.clone()?;
-        let documents = open_documents(app)?;
+        let documents = open_documents(app, cx);
         Some(Arc::new(OpenedSave {
             record: SaveRecord {
                 id: AUTOSAVE_ID.to_owned(),
@@ -215,43 +263,55 @@ impl Saver {
                 mode: AppMode::Operate,
                 documents_at: 0,
             },
-            map: Arc::clone(&session.source().map),
             documents,
             operate: Some(snapshot),
             stored_session: true,
         }))
     }
 
-    /// Hands over what is on offer, to be opened.
-    pub fn take_offer(&mut self, cx: &mut Context<Self>) {
-        self.taking = self.offer.take();
+    /// Hands over what is on offer, to be opened. Give it to [`Saver::restored`] once it is.
+    pub fn take_offer(&mut self, cx: &mut Context<Self>) -> Option<Arc<OpenedSave>> {
         cx.notify();
+        self.offer.take()
+    }
+
+    /// The autosave has been opened, so what is there now is what is stored.
+    pub fn restored(&mut self, taken: &OpenedSave, cx: &mut Context<Self>) {
+        self.see(cx);
+        self.autosave
+            .restored(taken.record.documents_at, self.revisions);
+        self.timer = Task::ready(());
+        self.timer_at = None;
     }
 
     /// Something else has been opened, so the old session is no longer on offer.
     pub fn forget_offer(&mut self, cx: &mut Context<Self>) {
-        self.taking = None;
         if self.offer.take().is_some() {
             cx.notify();
         }
     }
 
-    /// What a save made now would hold. The session still on offer counts as
-    /// the present, as nothing has been opened in its place.
+    /// What a save made now would hold, unless there is nothing to save. The
+    /// session still on offer counts as the present, as nothing has been opened
+    /// in its place.
     pub fn present(&self, cx: &App) -> Option<Present> {
         if let Some(offer) = &self.offer {
             return Some(Present {
+                mode: offer.record.mode,
                 documents: offer.documents.clone(),
                 snapshot: offer.operate.clone(),
                 session_failed: false,
             });
         }
         let app = self.app.read(cx);
-        let session = app.session().map(|session| session.read(cx));
-        Some(Present {
-            documents: open_documents(app)?,
-            snapshot: session.and_then(|session| session.snapshot.clone()),
-            session_failed: session.is_some_and(|session| session.status == SessionStatus::Error),
+        let documents = open_documents(app, cx);
+        (!holds_nothing(&documents)).then(|| Present {
+            mode: app.mode(),
+            documents,
+            snapshot: session_snapshot(app, cx),
+            session_failed: app
+                .session()
+                .is_some_and(|session| session.read(cx).status == SessionStatus::Error),
         })
     }
 
@@ -285,52 +345,40 @@ impl Saver {
         });
     }
 
+    /// Counts what has changed since it was last looked at.
+    fn see(&mut self, cx: &mut Context<Self>) {
+        let session = self.app.read(cx).session().cloned();
+        self.watch_session(session.as_ref(), cx);
+        let app = self.app.read(cx);
+        let documents = documents_now(app, cx);
+        if self.seen.documents != documents {
+            self.revisions.documents += 1;
+            self.seen.documents = documents;
+        }
+        let mode = app.mode();
+        let held = session.as_ref().map(|session| session.read(cx));
+        let id = session.as_ref().map(Entity::entity_id);
+        let snapshot = held.and_then(|session| session.snapshot.clone());
+        let failed = held.is_some_and(|session| session.status == SessionStatus::Error);
+        if mode != self.seen.mode
+            || id != self.seen.session
+            || failed != self.seen.failed
+            || !same_snapshot(snapshot.as_ref(), self.seen.snapshot.as_ref())
+        {
+            self.revisions.place += 1;
+            self.seen.mode = mode;
+            self.seen.session = id;
+            self.seen.snapshot = snapshot;
+            self.seen.failed = failed;
+        }
+    }
+
     /// Looks at what the app holds now, and sets the clock going if it has moved.
     fn note(&mut self, cx: &mut Context<Self>) {
         if self.closed {
             return;
         }
-        let app = self.app.read(cx);
-        let session = app.session().cloned();
-        let documents = open_documents(app);
-        self.watch_session(session.as_ref(), cx);
-        let Some(documents) = documents else { return };
-
-        if !self
-            .seen
-            .documents
-            .as_ref()
-            .is_some_and(|held| same_documents(held, &documents))
-        {
-            self.revisions.documents += 1;
-            self.seen.documents = Some((
-                Arc::clone(&documents.railway),
-                Arc::clone(&documents.timetable),
-                documents.save_format,
-            ));
-        }
-        let held = session.as_ref().map(|session| session.read(cx));
-        let id = session.as_ref().map(Entity::entity_id);
-        let snapshot = held.and_then(|session| session.snapshot.clone());
-        let failed = held.is_some_and(|session| session.status == SessionStatus::Error);
-        if id != self.seen.session
-            || failed != self.seen.failed
-            || !same_snapshot(snapshot.as_ref(), self.seen.snapshot.as_ref())
-        {
-            self.revisions.place += 1;
-            self.seen.session = id;
-            self.seen.snapshot = snapshot;
-            self.seen.failed = failed;
-        }
-
-        if let Some(taken) = &self.taking
-            && Arc::ptr_eq(&taken.documents.railway, &documents.railway)
-        {
-            self.autosave
-                .restored(taken.record.documents_at, self.revisions);
-            self.taking = None;
-            return;
-        }
+        self.see(cx);
         self.autosave
             .note(cx.background_executor().now(), self.revisions);
         self.wait(cx);
@@ -367,18 +415,15 @@ impl Saver {
     /// to be stored, for a write that follows one not yet answered.
     fn write(&mut self, whole: bool, cx: &mut Context<Self>) {
         let app = self.app.read(cx);
-        let Some(documents) = open_documents(app) else {
-            return;
-        };
+        let documents = open_documents(app, cx);
+        let mode = app.mode();
         // why: a session that has stopped keeps its last good state, so it can still be resumed.
-        let snapshot = app
-            .session()
-            .and_then(|session| session.read(cx).snapshot.clone());
+        let snapshot = session_snapshot(app, cx);
         let known = self.autosave.clone();
         let written = self.files(cx, move |store| {
             store.write(AUTOSAVE_ID, AUTOSAVE_NAME, |stored| {
                 let documents = (whole || known.needs_documents(stored)).then_some(documents);
-                SaveContents::new(AppMode::Operate, false, snapshot, documents)
+                SaveContents::new(mode, false, snapshot, documents)
             })
         });
         if whole {

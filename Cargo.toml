@@ -15,6 +15,7 @@ publish = false
 rail-core = { path = "crates/rail-core" }
 rail-sim = { path = "crates/rail-sim" }
 rail-session = { path = "crates/rail-session" }
+rail-editor = { path = "crates/rail-editor" }
 
 icu_collator = "2"
 indexmap = { version = "2", features = ["serde"] }

@@ -4,12 +4,15 @@
 use std::rc::Rc;
 
 use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Result, actions};
+use rail_editor::tools::Tool;
 use rail_session::{
     documents::SCENARIOS,
+    saves::AppMode,
     shortcuts::{ShortcutId, ShortcutState, is_live},
 };
 
 use crate::{
+    map_image::ImageKind,
     platform,
     settings::{ThemeChoice, Toggle},
 };
@@ -33,6 +36,15 @@ pub enum Command {
     Key(ShortcutId),
     Toggle(Toggle),
     Theme(ThemeChoice),
+    /// Takes up a tool of the railway editor.
+    Tool(Tool),
+    NewRailway,
+    /// Writes the railway to a file picked each time.
+    SaveRailwayAs,
+    /// Writes a picture of the whole railway to a PNG file.
+    SaveImage(ImageKind),
+    /// The dialog of saves.
+    Saves,
     /// The default timetable of a scenario, by its place in [`SCENARIOS`].
     Scenario(usize),
     /// The welcome screen.
@@ -51,21 +63,41 @@ pub struct Run(pub Command);
 
 actions!(rail, [Quit]);
 
+/// The registry's entry for a tool.
+fn tool_shortcut(tool: Tool) -> ShortcutId {
+    match tool {
+        Tool::Select => ShortcutId::ToolSelect,
+        Tool::Add => ShortcutId::ToolAdd,
+        Tool::Text => ShortcutId::ToolText,
+        Tool::Link => ShortcutId::ToolLink,
+        Tool::Section => ShortcutId::ToolSection,
+        Tool::Direction => ShortcutId::ToolDirection,
+    }
+}
+
 impl Command {
     /// The registry's entry for this, which holds its key.
     pub fn shortcut(self) -> Option<ShortcutId> {
         match self {
             Self::Key(id) => Some(id),
+            Self::Tool(tool) => Some(tool_shortcut(tool)),
             Self::Toggle(toggle) => match toggle {
                 Toggle::TrackInfo => Some(ShortcutId::ToggleTrackInfo),
                 Toggle::TrainInfo => Some(ShortcutId::ToggleTrainInfo),
                 Toggle::TrainTimetable => Some(ShortcutId::ToggleTrainTimetable),
+                Toggle::Grid => Some(ShortcutId::ToggleGrid),
+                Toggle::Directions => Some(ShortcutId::ToggleDirections),
                 Toggle::LongServiceRefs
                 | Toggle::SignalsOnRight
                 | Toggle::WarningSound
-                | Toggle::FlashWarnings => None,
+                | Toggle::FlashWarnings
+                | Toggle::HeatmapRedHigh => None,
             },
             Self::Theme(_)
+            | Self::NewRailway
+            | Self::SaveRailwayAs
+            | Self::SaveImage(_)
+            | Self::Saves
             | Self::Scenario(_)
             | Self::Home
             | Self::SaveLog
@@ -81,10 +113,15 @@ impl Command {
     pub fn label(self) -> &'static str {
         match self {
             Self::Key(ShortcutId::Load) => "Open\u{2026}",
-            Self::Key(ShortcutId::Save) => "Saves\u{2026}",
+            Self::Key(ShortcutId::Save) => "Save Railway",
             Self::Key(id) => id.shortcut().label,
             Self::Toggle(toggle) => toggle.label(),
             Self::Theme(choice) => choice.label(),
+            Self::Tool(tool) => tool.label(),
+            Self::NewRailway => "New Railway",
+            Self::SaveRailwayAs => "Save Railway As\u{2026}",
+            Self::SaveImage(kind) => kind.label(),
+            Self::Saves => "Saves\u{2026}",
             Self::Scenario(at) => SCENARIOS
                 .get(at)
                 .map_or("Scenario", |scenario| scenario.name),
@@ -120,9 +157,20 @@ impl Command {
             None => match self {
                 // why: as the signalling keys, none of these may act behind a dialog.
                 Self::SaveLog | Self::Summary => is_live(ShortcutId::OperateLog, state),
-                Self::Scenario(_) | Self::Home => is_live(ShortcutId::Load, state),
+                // why: these replace the documents, which no dialog may have done behind it.
+                Self::Scenario(_) | Self::Home | Self::NewRailway | Self::Saves => {
+                    is_live(ShortcutId::Help, state)
+                }
+                Self::SaveRailwayAs => {
+                    state.mode == AppMode::Railway && is_live(ShortcutId::Help, state)
+                }
+                Self::SaveImage(kind) => {
+                    (kind != ImageKind::Operating || state.mode == AppMode::Operate)
+                        && is_live(ShortcutId::Help, state)
+                }
                 Self::Pan(_) => is_live(ShortcutId::ZoomIn, state),
                 Self::Key(_)
+                | Self::Tool(_)
                 | Self::Toggle(_)
                 | Self::Theme(_)
                 | Self::CloseWindow
@@ -139,20 +187,19 @@ pub fn init(cx: &mut App) -> Result<()> {
     let anywhere = Rc::new(KeyBindingContextPredicate::parse(CONTEXT)?);
     let mut bindings: Vec<(&str, Box<dyn Action>, bool)> = Vec::new();
     let toggles = Toggle::ALL.into_iter().map(Command::Toggle);
+    let tools = Tool::ALL.into_iter().map(Command::Tool);
     let keyed = ShortcutId::ALL.into_iter().map(Command::Key);
-    for command in keyed.chain(toggles) {
-        // why: the map draws no grid to show or hide.
-        let Some(id) = command
-            .shortcut()
-            .filter(|&id| id != ShortcutId::ToggleGrid)
-        else {
+    for command in keyed.chain(toggles).chain(tools) {
+        let Some(id) = command.shortcut() else {
             continue;
         };
-        // why: the registry's toggles are bound once, as the switch and not as the bare key.
-        let switch = Toggle::ALL
+        // why: a key with a switch or a tool is bound once, as that and not as the bare key.
+        let bare = matches!(command, Command::Key(_));
+        let taken = Toggle::ALL
             .into_iter()
-            .any(|toggle| Command::Toggle(toggle).shortcut() == Some(id));
-        if matches!(command, Command::Key(_)) && switch {
+            .any(|toggle| Command::Toggle(toggle).shortcut() == Some(id))
+            || Tool::ALL.into_iter().any(|tool| tool_shortcut(tool) == id);
+        if bare && taken {
             continue;
         }
         // why: Escape has to leave a field to cancel what is underneath.

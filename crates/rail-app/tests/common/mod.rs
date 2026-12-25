@@ -1,6 +1,7 @@
 //! A window on a folder of saves, with a fake engine or a real one.
 
 // why: each test file uses its own part of this.
+#![allow(dead_code)]
 
 use std::{
     cell::{Cell, RefCell},
@@ -58,7 +59,7 @@ pub fn documents() -> SavedDocuments {
     let (railway, timetable) = load_scenario(scenario, scenario.default_timetable).unwrap();
     SavedDocuments {
         name: railway.name,
-        railway: railway.data,
+        railway: railway.map,
         timetable: timetable.timetable,
         save_format: DocumentFileFormat::Yaml,
     }

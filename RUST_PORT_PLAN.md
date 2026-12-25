@@ -177,11 +177,11 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | C5 | Warnings, sound, attention lights, log file, score | | 2 | C4 | yes |
 | C6 | Saves, autosave, resume, welcome screen | | 9 | C1 | yes |
 | **D** | **Railway builder** | | **about 30** | | |
-| D1 | Undo, and edits to an area of the map | | 5 | A3 | 0 |
-| D2 | Add, delete, select, link and name | | 12 | D1, C1 | 0 |
-| D3 | Speed, length, directions, heatmaps, problem list | | 6 | D2 | 0 |
-| D4 | Area editing, copy and paste, mirror and rotate | | 2 | D2 | 0 |
-| D5 | Text, pictures, home view, map image | | 5 | D2 | 0 |
+| D1 | Undo, and edits to an area of the map | | 5 | A3 | yes |
+| D2 | Add, delete, select, link and name | | 12 | D1, C1 | yes |
+| D3 | Speed, length, directions, heatmaps, problem list | | 6 | D2 | yes |
+| D4 | Area editing, copy and paste, mirror and rotate | | 2 | D2 | yes |
+| D5 | Text, pictures, home view, map image | | 5 | D2 | yes |
 | **E** | **Timetable editor** | | **about 21** | | |
 | E1 | Service list, all 21 action forms, live validation, undo | | 12 | B2, C1 | 0 |
 | E2 | Cut, copy, paste, shift, sort, reverse, expand | | 4 | E1 | 0 |
@@ -298,6 +298,12 @@ The first version worth giving to someone: open a railway and timetable, and pla
 The rules move to `rail-editor` as plain functions over the document, so they are tested without a window. GPUI only turns mouse and key events into calls to them. `PlacementController.ts` mixes both today, so it is split as it is ported.
 
 **D is done when** the build tutorial's railway can be made from nothing, and undoing every step leaves an empty map.
+
+**What D showed** (2026-12-25).
+- **Build from nothing:** a test builds both the tutorial's lessons line and its full scenario through the editor from an empty map, checks them against the scenario file, and undoes every step back to empty. A long random editing session over Lea Valley also undoes back to the original railway byte for byte.
+- **Railway mode in the window:** draggable tool bar, add palette with signal aspects, element/area/section/text panels, speed and length heatmaps with unit converter, text and element naming dialogs, pictures behind the map, map grid, home view, connectivity problem stepping, and PNG map image export (plain, grid, directions, and operating).
+- **Left for later:** every map label still renders with the bundled Barlow face rather than switching font families, though the chosen family is preserved in the saved file.
+
 **E is done when** the Lea Valley timetable shows the same problems in both apps, and an edited timetable opens in the web app.
 
 ## F: Finishing

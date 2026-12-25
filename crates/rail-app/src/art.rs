@@ -107,6 +107,15 @@ impl Sprite {
         }
     }
 
+    /// The same shape with every fill replaced by one colour.
+    pub fn tinted(&self, colour: Rgb) -> Self {
+        Self {
+            width: self.width,
+            height: self.height,
+            pixels: self.pixels.iter().map(|p| p.and(Some(colour))).collect(),
+        }
+    }
+
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }

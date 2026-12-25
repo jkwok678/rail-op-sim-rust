@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+libm.workspace = true
+rail-core.workspace = true
+
 [lints]
 workspace = true
 

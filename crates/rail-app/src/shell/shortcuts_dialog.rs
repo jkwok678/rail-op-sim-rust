@@ -10,7 +10,7 @@ use gpui_kit::{
     *,
 };
 use rail_session::shortcuts::{
-    DIALOG_DESCRIPTION, DIALOG_TITLE, Shortcut, ShortcutGroup, ShortcutId, shortcuts_in_group,
+    DIALOG_DESCRIPTION, DIALOG_TITLE, Shortcut, ShortcutGroup, shortcuts_in_group,
 };
 
 use super::Shell;
@@ -54,12 +54,7 @@ fn section(group: ShortcutGroup, cx: &App) -> Div {
                 .text_color(cx.theme().muted_foreground)
                 .child(group.title().to_uppercase()),
         )
-        .children(
-            shortcuts_in_group(group)
-                // why: the map draws no grid to show or hide.
-                .filter(|shortcut| shortcut.id != ShortcutId::ToggleGrid)
-                .map(|shortcut| row(shortcut, cx)),
-        )
+        .children(shortcuts_in_group(group).map(|shortcut| row(shortcut, cx)))
 }
 
 /// Over the whole window; a click outside it closes it.
@@ -73,10 +68,16 @@ pub(super) fn shortcuts_dialog(cx: &mut Context<Shell>) -> impl IntoElement + us
             .gap_3()
             .children(from.iter().map(|&group| section(group, cx)))
     };
-    // why: the signalling keys alone are as long as all the rest.
-    let (first, rest): (Vec<_>, Vec<_>) = ShortcutGroup::ALL
-        .into_iter()
-        .partition(|&group| group == ShortcutGroup::Operate);
+    // why: parted so that the two columns come to about the same length.
+    let (first, rest): (Vec<_>, Vec<_>) = ShortcutGroup::ALL.into_iter().partition(|&group| {
+        matches!(
+            group,
+            ShortcutGroup::Mode
+                | ShortcutGroup::Operate
+                | ShortcutGroup::View
+                | ShortcutGroup::Display
+        )
+    });
     let card = div()
         .id("shortcuts-dialog")
         .aria_label(DIALOG_TITLE)

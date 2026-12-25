@@ -1,14 +1,18 @@
 //! The map: one canvas that paints a scene, and the gestures that move it.
 
+mod edit;
+mod marks;
 mod operate;
 mod overlay;
+mod pictures;
 mod pointer;
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use gpui_kit::{component::ActiveTheme as _, prelude::*, *};
 use image::{Frame, RgbaImage};
-use rail_core::timetable::Cell;
+use rail_core::{map::TextId, timetable::Cell};
+use rail_editor::{marks::LabelRef, pointer::GridPoint};
 use smallvec::smallvec;
 
 use crate::{
@@ -18,8 +22,10 @@ use crate::{
     fonts, headcode,
     scene::{MapScene, SceneCell},
 };
+use edit::{Edit, LabelBox};
 use operate::Operate;
 use overlay::Lettering;
+use pictures::Pictures;
 use pointer::Press;
 pub use pointer::{Hover, MapEvent};
 
@@ -37,6 +43,9 @@ enum Key {
         art: ArtId,
         width: i32,
         height: i32,
+        tint: Option<u32>,
+        /// Out of 255.
+        alpha: u8,
     },
     Headcode {
         svg: String,
@@ -47,6 +56,29 @@ enum Key {
         turn: i32,
         scale: u64,
     },
+}
+
+/// What is half there, such as a piece not yet placed.
+const HALF: u8 = 128;
+
+/// How a cell's art is to be painted.
+#[derive(Clone, Copy)]
+struct Look {
+    tint: Option<u32>,
+    alpha: u8,
+}
+
+const PLAIN: Look = Look {
+    tint: None,
+    alpha: u8::MAX,
+};
+
+/// Labels to paint: where their scene's cell (0, 0) is, how solid, and one being dragged.
+struct Labels<'a> {
+    scene: &'a MapScene,
+    at: Cell,
+    opacity: f32,
+    moved: Option<(TextId, GridPoint)>,
 }
 
 /// What the last frame painted, for tests and measurements.
@@ -60,6 +92,8 @@ pub struct Painted {
     pub trains: usize,
     pub long_refs: usize,
     pub cache_bytes: usize,
+    /// The pictures that were decoded and showed.
+    pub pictures: usize,
 }
 
 /// What the next frame frames, once the canvas has a size.
@@ -88,6 +122,19 @@ pub struct MapView {
     cache: Cache<Key, Arc<RenderImage>>,
     palette: Option<Palette>,
     painted: Painted,
+    edit: Option<Edit>,
+    pictures: Pictures,
+    grid: bool,
+    heatmap_red_high: bool,
+    label_boxes: Vec<LabelBox>,
+    focus: Option<FocusHandle>,
+    /// The window the map was last painted in.
+    window: Option<AnyWindowHandle>,
+    watches: Vec<Subscription>,
+    /// Space is held, so a left drag moves the map.
+    space: bool,
+    /// The camera of the last frame.
+    told: Option<Camera>,
 }
 
 impl MapView {
@@ -108,6 +155,16 @@ impl MapView {
             cache: Cache::new(CACHE_BUDGET),
             palette: None,
             painted: Painted::default(),
+            edit: None,
+            pictures: Pictures::default(),
+            grid: false,
+            heatmap_red_high: false,
+            label_boxes: Vec::new(),
+            focus: None,
+            window: None,
+            watches: Vec::new(),
+            space: false,
+            told: None,
         }
     }
 
@@ -128,14 +185,21 @@ impl MapView {
     }
 
     pub fn set_scene(&mut self, scene: Arc<MapScene>, cx: &mut Context<Self>) {
-        self.scene = scene;
+        self.replace_scene(scene);
         self.framing = Some(Framing::Home);
+        self.forget_marks(cx);
+        cx.notify();
+    }
+
+    /// Takes another scene, leaving the camera where it is.
+    fn replace_scene(&mut self, scene: Arc<MapScene>) {
+        self.scene = scene;
+        self.label_boxes.clear();
         // why: the art is placed by where its cell comes in the scene.
         self.operate.swaps.clear();
         self.operate.crossings.clear();
         self.swap_art();
         self.swap_crossings();
-        cx.notify();
     }
 
     pub fn set_camera(&mut self, camera: Camera, cx: &mut Context<Self>) {
@@ -251,16 +315,13 @@ impl MapView {
             }
         }
 
+        self.watch_window(window, cx);
         self.cache.begin_frame();
         let mask = ContentMask { bounds };
-        let (cells, label_lines, headcodes, (trains, long_refs)) =
-            window.with_content_mask(Some(mask), |window| {
-                let cells = self.paint_cells(palette, window);
-                let label_lines = self.paint_labels(window, cx);
-                let headcodes = self.paint_headcodes(window, cx);
-                let trains = self.paint_operate(window, cx);
-                (cells, label_lines, headcodes, trains)
-            });
+        let drawn =
+            window.with_content_mask(Some(mask), |window| self.paint_layers(palette, window, cx));
+        let [cells, label_lines, headcodes, trains, long_refs, pictures] = drawn;
+        self.follow_camera(cx);
         for image in self.cache.trim() {
             // why: the only failure is an image that was never uploaded, which needs no dropping.
             let _ = window.drop_image(image);
@@ -273,6 +334,7 @@ impl MapView {
             trains,
             long_refs,
             cache_bytes: self.cache.bytes(),
+            pictures,
         };
         // why: frames are asked for only while a train can be seen to move.
         if self.trains_moving() {
@@ -280,6 +342,49 @@ impl MapView {
         } else {
             self.await_arrival(cx);
         }
+    }
+
+    /// Everything on the map, bottom first, and the counts of what showed.
+    fn paint_layers(
+        &mut self,
+        palette: Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [usize; 6] {
+        // why: held apart so that the cache can be filled while the cells are walked.
+        let scene = self.scene.clone();
+        let marks = self
+            .edit
+            .as_ref()
+            .map(|edit| edit.editor.read(cx).gesture_marks())
+            .unwrap_or_default();
+        let held = self.held_scene(cx);
+        let moved_text = match marks.moved {
+            Some((LabelRef::Text(id), at)) => Some((id, at)),
+            _ => None,
+        };
+        self.paint_grid(window, cx);
+        let pictures = self.paint_pictures(&scene, &marks, held.as_ref(), window, cx);
+        let below = 0..scene.above_track;
+        let mut cells = self.paint_cells(&scene, below, palette, window);
+        self.paint_heat(window);
+        let above = scene.above_track..scene.cells.len();
+        cells += self.paint_cells(&scene, above, palette, window);
+        let mut boxes = std::mem::take(&mut self.label_boxes);
+        boxes.clear();
+        let labels = Labels {
+            scene: &scene,
+            at: Cell { gx: 0, gy: 0 },
+            opacity: 1.0,
+            moved: moved_text,
+        };
+        let label_lines = self.paint_labels(labels, Some(&mut boxes), window, cx);
+        self.label_boxes = boxes;
+        let headcodes = self.paint_headcodes(window, cx);
+        self.paint_marks(&marks, palette, window, cx);
+        let (trains, long_refs) = self.paint_operate(window, cx);
+        self.paint_pieces(&marks, held, palette, window, cx);
+        [cells, label_lines, headcodes, trains, long_refs, pictures]
     }
 
     fn origin(&self) -> Vec2 {
@@ -319,66 +424,112 @@ impl MapView {
             .collect()
     }
 
-    fn paint_cells(&mut self, palette: Palette, window: &mut Window) -> usize {
+    /// Paints one art file over a cell, and says whether it could be baked.
+    fn paint_art(
+        &mut self,
+        art: ArtId,
+        cell: (i32, i32),
+        look: Look,
+        palette: Palette,
+        window: &mut Window,
+    ) -> bool {
         let scale = f64::from(window.scale_factor());
-        let origin = self.origin();
+        let rect = self.camera.cell_rect(cell.0, cell.1, self.origin(), scale);
+        let key = Key::Art {
+            art,
+            width: rect.width,
+            height: rect.height,
+            tint: look.tint,
+            alpha: look.alpha,
+        };
+        let image = match self.cache.get(&key) {
+            Some(image) => image,
+            None => {
+                let Some(image) = bake(&self.art, art, rect, look, palette, self.signals_on_right)
+                else {
+                    return false;
+                };
+                let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
+                self.cache.insert(key, image.clone(), bytes);
+                image
+            }
+        };
+        paint_at(image, rect, window);
+        true
+    }
+
+    fn paint_cells(
+        &mut self,
+        scene: &MapScene,
+        range: Range<usize>,
+        palette: Palette,
+        window: &mut Window,
+    ) -> usize {
         let visible = self.camera.visible_cells(self.viewport());
+        let tints = self
+            .edit
+            .as_mut()
+            .map(|edit| std::mem::take(&mut edit.standing.tints))
+            .unwrap_or_default();
         let mut painted = 0;
-        // why: held apart so that the cache can be filled while the cells are walked.
-        let scene = self.scene.clone();
-        for (at, cell) in scene.cells.iter().enumerate() {
+        for (at, cell) in (range.start..).zip(scene.cells.get(range).unwrap_or_default()) {
             if !visible.contains(cell.x, cell.y) {
                 continue;
             }
-            let rect = self.camera.cell_rect(cell.x, cell.y, origin, scale);
             let (own, over) = self.arts_of(at, cell);
+            let look = Look {
+                tint: tints.get(&at).copied(),
+                ..PLAIN
+            };
             for art in own.into_iter().chain(over.iter().copied()) {
-                let key = Key::Art {
-                    art,
-                    width: rect.width,
-                    height: rect.height,
-                };
-                let image = match self.cache.get(&key) {
-                    Some(image) => image,
-                    None => {
-                        let Some(image) =
-                            bake(&self.art, art, rect, palette, self.signals_on_right)
-                        else {
-                            continue;
-                        };
-                        let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
-                        self.cache.insert(key, image.clone(), bytes);
-                        image
-                    }
-                };
-                paint_at(image, rect, window);
+                self.paint_art(art, (cell.x, cell.y), look, palette, window);
             }
             painted += 1;
+        }
+        if let Some(edit) = &mut self.edit {
+            edit.standing.tints = tints;
         }
         painted
     }
 
-    fn paint_labels(&self, window: &mut Window, cx: &mut App) -> usize {
+    fn paint_labels(
+        &self,
+        labels: Labels<'_>,
+        mut boxes: Option<&mut Vec<LabelBox>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> usize {
         let zoom = self.camera.zoom();
         let viewport = self.viewport();
         let foreground = cx.theme().foreground;
         let mut painted = 0;
-        for label in &self.scene.labels {
+        for (at_index, label) in labels.scene.labels.iter().enumerate() {
             let Some(size) = label_size(label.point_size, zoom) else {
                 continue;
+            };
+            let id = labels.scene.label_ids.get(at_index).copied();
+            let (x, y) = match labels.moved {
+                Some((moved, to)) if id == Some(moved) => (to.x, to.y),
+                _ => (
+                    label.x + f64::from(labels.at.gx),
+                    label.y + f64::from(labels.at.gy),
+                ),
             };
             let lines = lines_of(&label.text);
             let line_height = size * LINE_HEIGHT;
             let half_height = line_height * lines.len() as f32 / 2.;
-            let at = self.camera.grid_to_screen(label.x, label.y);
+            let at = self.camera.grid_to_screen(x, y);
             let reach = f64::from(half_height);
             // why: a label runs rightwards, so one starting left of the view may still reach into it.
             if at.x > viewport.x || at.y - reach > viewport.y || at.y + reach < 0.0 {
                 continue;
             }
-            let colour = label.color.map_or(foreground, |Rgb(r, g, b)| {
-                rgb(u32::from_be_bytes([0, r, g, b])).into()
-            });
+            let colour = label
+                .color
+                .map_or(foreground, |Rgb(r, g, b)| {
+                    rgb(u32::from_be_bytes([0, r, g, b])).into()
+                })
+                .opacity(labels.opacity);
             let mut face = font(fonts::UI_FAMILY);
             if label.bold {
                 face = face.bold();
@@ -411,6 +562,15 @@ impl MapView {
                 let _ = line.paint(origin, px(line_height), TextAlign::Left, None, window, cx);
                 width = width.max(line.width());
                 painted += 1;
+            }
+            if let (Some(boxes), Some(id)) = (boxes.as_deref_mut(), id) {
+                boxes.push(LabelBox {
+                    id,
+                    left: x * CELL_SIZE,
+                    middle: -y * CELL_SIZE,
+                    width: f64::from(f32::from(width)) / zoom,
+                    half_height: f64::from(half_height) / zoom,
+                });
             }
             // why: the web app's lines, an eighth of the point size and never under a world pixel. They go on the whole block, not on each line of text.
             let thick = (size / 16.).max(zoom as f32);
@@ -511,6 +671,7 @@ fn bake(
     art: &ArtLibrary,
     id: ArtId,
     rect: DeviceRect,
+    look: Look,
     palette: Palette,
     signals_on_right: bool,
 ) -> Option<Arc<RenderImage>> {
@@ -521,12 +682,35 @@ fn bake(
         .name(id)
         .filter(|_| signals_on_right)
         .and_then(signal_track_lie);
-    let pixels = match lie {
-        Some(lie) => sprite.flipped(lie).bake(width, height, palette),
-        None => sprite.bake(width, height, palette),
-    };
+    let mut sprite = std::borrow::Cow::Borrowed(sprite);
+    if let Some(lie) = lie {
+        sprite = std::borrow::Cow::Owned(sprite.flipped(lie));
+    }
+    let mut palette = palette;
+    if let Some(tint) = look.tint {
+        let [_, r, g, b] = tint.to_be_bytes();
+        sprite = std::borrow::Cow::Owned(sprite.tinted(Rgb(r, g, b)));
+        // why: a tint replaces every fill, the theme's among them.
+        palette = Palette {
+            rail: Rgb(0, 0, 0),
+            platform: Rgb(0xcc, 0xcc, 0xcc),
+        };
+    }
+    let mut pixels = sprite.bake(width, height, palette);
+    fade(&mut pixels, look.alpha);
     let buffer = RgbaImage::from_raw(width, height, pixels)?;
     Some(Arc::new(RenderImage::new(smallvec![Frame::new(buffer)])))
+}
+
+/// Scales the alpha of straight-alpha pixels.
+fn fade(pixels: &mut [u8], alpha: u8) {
+    if alpha == u8::MAX {
+        return;
+    }
+    for [_, _, _, a] in pixels.as_chunks_mut::<4>().0 {
+        let faded = (u16::from(*a) * u16::from(alpha) + 127) / 255;
+        *a = u8::try_from(faded).unwrap_or(u8::MAX);
+    }
 }
 
 /// Paints an image one to one with the device's pixels.
@@ -545,6 +729,8 @@ impl Render for MapView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
         let dragging = self.press.is_some_and(|press| press.panning);
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let cursor = self.cursor(cx);
         let map = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
@@ -571,6 +757,13 @@ impl Render for MapView {
             .size_full()
             .overflow_hidden()
             .bg(cx.theme().background)
+            .track_focus(&focus)
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" {
+                    this.release_space(cx);
+                }
+            }))
+            .when_some(cursor, |this, cursor| this.cursor(cursor))
             .when(dragging, |this| this.cursor_grabbing())
             .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::press))

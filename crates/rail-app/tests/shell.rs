@@ -18,6 +18,7 @@ use rail_app::{
     art::ArtLibrary,
     commands::{Command, Run},
     map_view::MapView,
+    menus::MenuState,
     operate::{Reply, Sound},
     railway::Source,
     settings::{Settings, ThemeChoice, Toggle},
@@ -73,6 +74,12 @@ fn scenario() -> Source {
 
 fn session(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Entity<Session>> {
     cx.read(|cx| shell.read(cx).app().read(cx).session().cloned())
+}
+
+fn click(id: &'static str, cx: &mut VisualTestContext) {
+    frame(cx);
+    cx.update(|window, cx| window.click(id, cx));
+    frame(cx);
 }
 
 fn has(id: &'static str, cx: &mut VisualTestContext) -> bool {
@@ -279,6 +286,9 @@ fn opening_again_ends_the_session_before(cx: &mut TestAppContext) {
     assert_eq!(fake.ended.get(), 0);
 
     open(&shell, scenario(), cx);
+    // why: the railway that is open is work, so replacing it is asked about.
+    assert_eq!(fake.ended.get(), 0);
+    click("replace-confirm", cx);
     assert_eq!(fake.ended.get(), 1);
     assert_ne!(session(&shell, cx).unwrap().entity_id(), first);
     // why: what the old engine still says reaches nobody.
@@ -286,7 +296,8 @@ fn opening_again_ends_the_session_before(cx: &mut TestAppContext) {
     assert!(!has("session-error", cx));
 
     open(&shell, Source::Bundled, cx);
-    // why: the timetable held does not fit this railway.
+    click("replace-confirm", cx);
+    // why: a railway opened by itself is there to be worked on.
     assert_eq!(fake.ended.get(), 2);
     assert!(session(&shell, cx).is_none());
     assert!(!has("side-panel", cx));
@@ -314,10 +325,7 @@ fn a_restart_takes_no_notice_of_the_engine_it_replaced(cx: &mut TestAppContext) 
 fn a_railway_or_a_timetable_alone_says_what_is_needed(cx: &mut TestAppContext) {
     let (shell, cx) = window(cx);
     Fake::install(&shell, cx);
-    assert_eq!(
-        said("needed", cx),
-        "Open a railway and a timetable to operate."
-    );
+    assert!(!has("needed", cx));
     let folder =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/llandudno-junction");
     let timetable = folder.join("timetables/fri-0700-1100.yaml");
@@ -325,15 +333,21 @@ fn a_railway_or_a_timetable_alone_says_what_is_needed(cx: &mut TestAppContext) {
     assert_eq!(said("needed", cx), OperateBlocked::NoRailway.notice());
 
     open(&shell, Source::File(folder.join("railway.yaml")), cx);
+    assert!(session(&shell, cx).is_none(), "a railway alone is edited");
+    assert!(!has("needed", cx));
+    click("mode-operate", cx);
     assert!(session(&shell, cx).is_some(), "the timetable was kept");
 
     let (other, cx) = window_again(cx);
     open(&other, Source::File(folder.join("railway.yaml")), cx);
+    assert!(!has("needed", cx));
+    click("mode-operate", cx);
     assert_eq!(said("needed", cx), OperateBlocked::NoTimetable.notice());
     cx.update(|window, cx| window.click("open-needed", cx));
     cx.run_until_parked();
     cx.simulate_path_prompt_response(|_| Some(vec![timetable]));
     frame(cx);
+    // why: the timetable replaces none, and the railway is kept, so nothing is asked.
     assert!(session(&other, cx).is_some());
 }
 
@@ -441,14 +455,23 @@ fn switches_and_theme_change_the_settings(cx: &mut TestAppContext) {
 fn the_menu_bar_has_the_web_apps_names(cx: &mut TestAppContext) {
     let (_, cx) = window(cx);
     let names: Vec<_> = cx.update(|_, _| {
-        rail_app::menus::menu_bar(&Settings::default())
+        rail_app::menus::menu_bar(&MenuState::default())
             .into_iter()
             .map(|menu| menu.name.to_string())
             .collect()
     });
     assert_eq!(
         names,
-        ["rail-op-sim", "File", "Session", "Routes", "View", "Window"]
+        [
+            "rail-op-sim",
+            "File",
+            "Edit",
+            "Tools",
+            "Session",
+            "Routes",
+            "View",
+            "Window"
+        ]
     );
     assert_eq!(Command::Key(ShortcutId::ZoomIn).tooltip(), "Zoom in (=)");
 }

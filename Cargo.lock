@@ -5766,9 +5766,12 @@ dependencies = [
  "gpui-kit",
  "image",
  "indexmap",
+ "png",
  "rail-core",
+ "rail-editor",
  "rail-session",
  "rail-sim",
+ "resvg",
  "serde_json",
  "smallvec",
  "thiserror 2.0.24",
@@ -5807,6 +5810,10 @@ dependencies = [
 [[package]]
 name = "rail-editor"
 version = "0.1.0"
+dependencies = [
+ "libm",
+ "rail-core",
+]
 
 [[package]]
 name = "rail-session"

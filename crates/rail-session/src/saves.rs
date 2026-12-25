@@ -11,15 +11,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rail_core::map::{RailMap, SerializedMap};
+use rail_core::map::RailMap;
 use rail_core::timetable::Timetable;
-use rail_core::yaml;
 use rail_sim::graph::build_graph;
 use rail_sim::snapshot::{EngineSnapshot, check_snapshot_fits, parse_engine_snapshot};
 use serde::{Deserialize, Serialize};
 
 use crate::documents::{
-    DocumentFileFormat, MAX_DOCUMENT_BYTES, parse_map_text, parse_timetable_text, read_text,
+    DocumentFileFormat, MAX_DOCUMENT_BYTES, encode_railway, parse_map_text, parse_timetable_text,
+    read_text,
 };
 
 /// why: the one save the app writes itself, distinct from a named one.
@@ -38,9 +38,10 @@ pub fn default_folder() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("rail-op-sim").join("saves"))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AppMode {
+    #[default]
     Railway,
     Timetable,
     Operate,
@@ -94,7 +95,8 @@ pub struct SaveRecord {
 pub struct SavedDocuments {
     /// What the railway was opened as.
     pub name: String,
-    pub railway: Arc<SerializedMap>,
+    /// why: shared with the editor, so that it is written out off the main thread.
+    pub railway: Arc<RailMap>,
     pub timetable: Arc<Timetable>,
     pub save_format: DocumentFileFormat,
 }
@@ -131,9 +133,7 @@ impl SaveContents {
 pub struct OpenedSave {
     pub record: SaveRecord,
     pub documents: SavedDocuments,
-    /// The railway of `documents`, already loaded.
-    pub map: Arc<RailMap>,
-    /// Checked against `map`.
+    /// Checked against the railway of `documents`.
     pub operate: Option<Arc<EngineSnapshot>>,
     /// why: a session that cannot be read is dropped, so only this says there was one.
     pub stored_session: bool,
@@ -482,28 +482,27 @@ impl SaveStore {
         let text =
             |name: &str| read_text(&folder.join(name), MAX_DOCUMENT_BYTES).map_err(|_| damaged());
         let format = DocumentFileFormat::Yaml;
-        let (railway, map) =
+        let (_, map) =
             parse_map_text(&text(&parts.railway)?, format).map_err(SaveError::Unusable)?;
         let timetable =
             parse_timetable_text(&text(&parts.timetable)?, format).map_err(SaveError::Unusable)?;
-        let operate = details
-            .session
-            .then(|| read_session(&folder.join(&parts.operate), details.documents_at, &map))
-            .flatten();
         let stored_session = details.session;
         let name = Some(details.railway_name.clone())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| details.name.clone());
+        let operate = details
+            .session
+            .then(|| read_session(&folder.join(&parts.operate), details.documents_at, &map))
+            .flatten();
         let documents = SavedDocuments {
             name,
-            railway: Arc::new(railway),
+            railway: Arc::new(map),
             timetable: Arc::new(timetable),
             save_format: details.save_format,
         };
         Ok(OpenedSave {
             record: details.record(id),
             documents,
-            map: Arc::new(map),
             operate: operate.map(Arc::new),
             stored_session,
         })
@@ -561,8 +560,8 @@ impl SaveStore {
         let parts = Parts::of(documents_at);
         let unwritable = |error: &dyn std::fmt::Display| SaveError::NothingSaved(error.to_string());
         if let Some(documents) = documents {
-            let railway =
-                yaml::to_string(documents.railway.as_ref()).map_err(|e| unwritable(&e))?;
+            let railway = encode_railway(&documents.railway, DocumentFileFormat::Yaml)
+                .map_err(|e| unwritable(&e))?;
             let timetable = documents.timetable.to_yaml().map_err(|e| unwritable(&e))?;
             write_file(&folder, &parts.railway, railway.as_bytes()).map_err(failed)?;
             write_file(&folder, &parts.timetable, timetable.as_bytes()).map_err(failed)?;

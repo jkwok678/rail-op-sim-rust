@@ -20,6 +20,7 @@ pub(super) struct TrackSlot {
 }
 
 /// One slot with its new contents; `None` empties it.
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Change {
     Track(TrackId, Option<Box<TrackSlot>>),
     NamedLocation(NamedLocationId, Option<NamedLocation>),
@@ -55,6 +56,19 @@ pub(super) struct Store {
 }
 
 impl Store {
+    /// Whether the slot already is as the change would leave it.
+    pub fn holds(&self, change: &Change) -> bool {
+        match change {
+            Change::Track(id, slot) => self.tracks.get(id) == slot.as_deref(),
+            Change::NamedLocation(id, value) => self.named_locations.get(id) == value.as_ref(),
+            Change::Concourse(id, value) => self.concourses.get(id) == value.as_ref(),
+            Change::Parapet(id, value) => self.parapets.get(id) == value.as_ref(),
+            Change::Text(id, value) => self.texts.get(id) == value.as_ref(),
+            Change::Picture(id, value) => self.pictures.get(id) == value.as_ref(),
+            Change::Home(home) => self.home == *home,
+        }
+    }
+
     /// Returns the change that would put things back.
     pub fn apply(&mut self, change: Change) -> Change {
         match change {

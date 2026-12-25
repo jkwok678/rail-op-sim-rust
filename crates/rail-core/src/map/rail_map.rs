@@ -19,6 +19,8 @@ pub struct RailMap {
     next_id: u64,
     image_size: f64,
     pub(super) revalidate_depth: u32,
+    /// What would undo the edit under way, oldest first, while one is recorded.
+    pub(super) recording: Option<Vec<Change>>,
 }
 
 impl Default for RailMap {
@@ -34,6 +36,7 @@ impl RailMap {
             next_id: 0,
             image_size: DEFAULT_IMAGE_SIZE,
             revalidate_depth: 0,
+            recording: None,
         }
     }
 
@@ -43,7 +46,12 @@ impl RailMap {
     }
 
     pub(super) fn write(&mut self, change: Change) {
-        self.store.apply(change);
+        if self.recording.is_none() {
+            self.store.apply(change);
+        } else if !self.store.holds(&change) {
+            let back = self.store.apply(change);
+            self.recording.get_or_insert_default().push(back);
+        }
     }
 
     /// The step in cells from one element to its neighbour.

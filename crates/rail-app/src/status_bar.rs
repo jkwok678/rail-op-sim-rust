@@ -1,23 +1,29 @@
 //! The bar along the bottom: the state of the track, the clock, and what is always to hand.
 
 use gpui_kit::{
+    assets::IconName as Lucide,
     component::{
-        ActiveTheme as _, IconName, Sizable as _,
+        ActiveTheme as _, Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         menu::DropdownMenu as _,
+        tooltip::Tooltip,
     },
     prelude::*,
     *,
 };
 use rail_core::timetable::{Cell, format_sim_time};
+use rail_editor::tools::Tool;
 use rail_session::{
-    documents::{ConnectivityTone, describe_connectivity, problem_cells},
+    documents::{ConnectivityTone, DocumentFileFormat, describe_connectivity, problem_cells},
     operate_text::{run_label, speed_label},
+    saves::AppMode,
     shortcuts::ShortcutId,
 };
 
 use crate::{
     commands::{Command, Run},
+    map_image::{self, ImageKind},
+    platform,
     settings::{ThemeChoice, Toggle},
     shell::Shell,
 };
@@ -31,7 +37,8 @@ pub fn status_bar(
 ) -> impl IntoElement + use<> {
     let app = shell.app().read(cx);
     let settings = *app.settings();
-    let pill = shell.track_state(app).map(|(map, report)| {
+    let pill = {
+        let (map, report) = shell.track_state(cx);
         let pill = describe_connectivity(map, report, shown);
         let cells = if report.complete {
             Vec::new()
@@ -43,7 +50,16 @@ pub fn status_bar(
             .get(at.map_or(0, |at| (at + 1) % cells.len().max(1)))
             .copied();
         (pill, next)
-    });
+    };
+    let mode = app.mode();
+    let editor = app.editor().read(cx);
+    let hint = (mode == AppMode::Railway && editor.tool() == Tool::Direction)
+        .then_some(editor.direction.hint)
+        .flatten();
+    let format = match app.document().format {
+        DocumentFileFormat::Json => "JSON",
+        DocumentFileFormat::Yaml => "YAML",
+    };
     let clock = app
         .session()
         .and_then(|session| session.read(cx).view.clone())
@@ -56,7 +72,8 @@ pub fn status_bar(
             )
         });
     let theme = cx.theme();
-    let pill = pill.map(|(pill, next)| {
+    let pill = {
+        let (pill, next) = pill;
         let colour = match pill.tone {
             ConnectivityTone::Muted => theme.muted_foreground,
             ConnectivityTone::Complete => theme.green,
@@ -72,8 +89,20 @@ pub fn status_bar(
             .child(pill.label)
             .when_some(next, |this, next| {
                 this.cursor_pointer()
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Show the next problem on the map").build(window, cx)
+                    })
                     .on_click(cx.listener(move |shell, _, _, cx| shell.show_problem(next, cx)))
             })
+            .test_support()
+    };
+    let hint = hint.map(|hint| {
+        let text = format!("\u{b7} {hint}");
+        div()
+            .id("direction-hint")
+            .aria_label(text.clone())
+            .text_color(theme.warning)
+            .child(text)
             .test_support()
     });
 
@@ -101,15 +130,53 @@ pub fn status_bar(
                 .update(cx, |app, cx| app.set_saves_open(true, cx));
         }));
     let keys = run("shortcuts", Command::Key(ShortcutId::Help), cx).label("Shortcuts");
+    let operating = mode == AppMode::Operate;
+    let new_railway = (!operating).then(|| {
+        small("new-railway")
+            .icon(Lucide::FilePlus)
+            .tooltip("New railway")
+            .on_click(cx.listener(|shell, _, window, cx| {
+                shell.run(Command::NewRailway, window, cx);
+            }))
+    });
+    let save = run("save-file", Command::Key(ShortcutId::Save), cx)
+        .icon(Lucide::Save)
+        .tooltip(if operating {
+            "Save \u{2014} leave operate mode to save the railway or timetable".to_owned()
+        } else {
+            format!(
+                "Save map as {format} ({})",
+                ShortcutId::Save.shortcut().display(platform::IS_MAC)
+            )
+        })
+        .disabled(operating);
+    let imaging = shell.is_imaging();
+    let image_focus = focus.clone();
+    let save_image = small("save-image")
+        .icon(Lucide::Image)
+        .loading(imaging)
+        .tooltip(map_image::LABEL)
+        .accessibility_label(map_image::LABEL)
+        .disabled(imaging)
+        .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
+            let mut menu = menu.action_context(image_focus.clone());
+            for kind in ImageKind::ALL
+                .into_iter()
+                .filter(|&kind| operating || kind != ImageKind::Operating)
+            {
+                menu = menu.menu(kind.label(), Box::new(Run(Command::SaveImage(kind))));
+            }
+            menu
+        });
     let menu = small("settings")
         .icon(IconName::Settings)
         .tooltip("Settings")
         .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
             let mut menu = menu.action_context(focus.clone());
-            // why: the flashing is switched by the warning lights' own button.
+            // why: the flashing and the arrows are switched by their own buttons.
             for toggle in Toggle::ALL
                 .into_iter()
-                .filter(|&toggle| toggle != Toggle::FlashWarnings)
+                .filter(|&toggle| !matches!(toggle, Toggle::FlashWarnings | Toggle::Directions))
             {
                 menu = menu.menu_with_check(
                     toggle.label(),
@@ -164,7 +231,8 @@ pub fn status_bar(
                 .min_w_0()
                 .overflow_hidden()
                 .whitespace_nowrap()
-                .children(pill)
+                .child(pill)
+                .children(hint)
                 .children(clock.map(|clock| {
                     div()
                         .id("clock")
@@ -182,6 +250,9 @@ pub fn status_bar(
                 .child(home)
                 .child(saves)
                 .child(keys)
+                .children(new_railway)
+                .child(save)
+                .child(save_image)
                 .child(menu)
                 .child(switch),
         )

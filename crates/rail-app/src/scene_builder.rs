@@ -4,14 +4,14 @@ use std::collections::BTreeMap;
 
 use rail_core::{
     enums::ParapetType,
-    map::{NamedRef, RailMap},
+    map::{NamedRef, RailMap, picture_size::picture_size},
     track::TrackData,
 };
 
 use crate::{
     art::{ArtId, Rgb},
     piece_art::{PieceArt, PieceFlags},
-    scene::{MapScene, SceneCell, SceneLabel, SceneTrack},
+    scene::{MapScene, SceneCell, SceneLabel, ScenePicture, SceneTrack},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,19 +137,23 @@ pub fn build<'a>(
         track.crossing = track.crossing.map(|at| at + below_fittings);
     }
     cells.append(&mut tracks);
+    let above_track = cells.len();
     cells.append(&mut elements);
     cells.append(&mut fittings);
 
     MapScene {
         cells,
         labels: texts.into_iter().map(label).collect(),
+        label_ids: Vec::new(),
+        pictures: Vec::new(),
+        above_track,
         headcodes: Vec::new(),
         tracks: occupied,
         home: None,
     }
 }
 
-/// The scene of a loaded railway. Pictures behind the map are not drawn.
+/// The scene of a railway.
 pub fn from_map(art: &PieceArt, map: &RailMap) -> MapScene {
     let pieces = map.tracks().map(|(id, track)| Piece {
         x: track.x,
@@ -190,8 +194,24 @@ pub fn from_map(art: &PieceArt, map: &RailMap) -> MapScene {
             color: font.color.as_deref(),
         }
     });
+    let pictures = map
+        .pictures()
+        .map(|(id, picture)| {
+            let size = picture_size(picture.image());
+            ScenePicture {
+                id,
+                image: picture.image().clone(),
+                x: picture.location_x(),
+                y: picture.location_y(),
+                width: size.width,
+                height: size.height,
+            }
+        })
+        .collect();
     MapScene {
         home: map.home(),
+        label_ids: map.texts().map(|(id, _)| id).collect(),
+        pictures,
         ..build(art, pieces, named_locations, concourses, parapets, texts)
     }
 }

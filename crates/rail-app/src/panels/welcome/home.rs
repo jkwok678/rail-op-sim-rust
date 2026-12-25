@@ -152,12 +152,16 @@ impl Welcome {
             .child(
                 div()
                     .flex()
+                    .flex_1()
+                    .min_w_0()
                     .items_start()
                     .gap_2()
-                    .child(Icon::new(Lucide::RotateCcw).size_5())
+                    .child(Icon::new(Lucide::RotateCcw).size_5().flex_none())
                     .child(
                         div()
                             .flex()
+                            .flex_1()
+                            .min_w_0()
                             .flex_col()
                             .child(
                                 div()
@@ -167,6 +171,7 @@ impl Welcome {
                             )
                             .child(
                                 line("resume-text", text)
+                                    .truncate()
                                     .text_color(cx.theme().muted_foreground)
                                     .test_support(),
                             ),
@@ -174,12 +179,54 @@ impl Welcome {
             )
             .child(
                 Button::new("resume")
+                    .flex_none()
                     .primary()
                     .small()
                     .label("Resume")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.clear_problem(cx);
                         this.app.update(cx, |app, cx| app.resume_last(cx));
+                    })),
+            )
+    }
+
+    fn new_railway_card(&self, cx: &mut Context<Self>) -> Div {
+        let booted = self.booted(cx);
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Build a railway"),
+                    )
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Start with an empty map and lay track, signals and stations."),
+                    ),
+            )
+            .child(
+                Button::new("home-new")
+                    .outline()
+                    .small()
+                    .icon(Lucide::FilePlus)
+                    .label("New railway")
+                    .disabled(!booted)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.clear_problem(cx);
+                        this.app.update(cx, |app, cx| app.new_railway(cx));
                     })),
             )
     }
@@ -345,11 +392,13 @@ impl Welcome {
                     .disabled(!booted)
                     .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
             );
+        let new_railway = self.new_railway_card(cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_3()
             .children(resume)
+            .child(new_railway)
             .children(scenarios)
             .child(upload)
             .child(

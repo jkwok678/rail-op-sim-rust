@@ -8,6 +8,7 @@ pub mod demo;
 pub mod fonts;
 pub mod fps;
 pub mod headcode;
+pub mod map_image;
 pub mod map_view;
 pub mod menus;
 pub mod operate;

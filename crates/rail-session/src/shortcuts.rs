@@ -2,12 +2,25 @@
 //!
 //! why: nothing outside this file contains a key string, so a key cannot drift from what the interface says.
 
+use crate::saves::AppMode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortcutId {
+    ToolSelect,
+    ToolAdd,
+    ToolText,
+    ToolLink,
+    ToolSection,
+    ToolDirection,
+    ToggleEraseMode,
     ToggleGrid,
+    ToggleLinkHighlights,
+    ToggleDirections,
     ToggleTrackInfo,
     ToggleTrainInfo,
     ToggleTrainTimetable,
+    ModeRailway,
+    ModeOperate,
     OperateRunPause,
     OperateSlower,
     OperateFaster,
@@ -23,15 +36,25 @@ pub enum ShortcutId {
     ZoomOut,
     FitToView,
     GoHome,
+    SetHome,
     Save,
     Load,
-    Help,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    DeleteElement,
+    DeleteElementBackspace,
     Escape,
+    Help,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShortcutGroup {
+    Mode,
     Operate,
+    Tools,
     Edit,
     View,
     Display,
@@ -41,8 +64,10 @@ pub enum ShortcutGroup {
 
 impl ShortcutGroup {
     /// why: the order the reference overlay shows its headings.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
+        Self::Mode,
         Self::Operate,
+        Self::Tools,
         Self::Edit,
         Self::View,
         Self::Display,
@@ -52,7 +77,9 @@ impl ShortcutGroup {
 
     pub fn title(self) -> &'static str {
         match self {
+            Self::Mode => "Mode",
             Self::Operate => "Operate",
+            Self::Tools => "Tools",
             Self::Edit => "Edit",
             Self::View => "View",
             Self::Display => "Display",
@@ -91,22 +118,44 @@ const fn plain(
     label: &'static str,
     group: ShortcutGroup,
 ) -> Shortcut {
+    modified(id, key, badge, badge, label, group)
+}
+
+const fn modified(
+    id: ShortcutId,
+    key: &'static str,
+    mac: &'static [&'static str],
+    other: &'static [&'static str],
+    label: &'static str,
+    group: ShortcutGroup,
+) -> Shortcut {
     Shortcut {
         id,
         key,
-        mac: badge,
-        other: badge,
+        mac,
+        other,
         label,
         group,
     }
 }
 
 impl ShortcutId {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 42] = [
+        Self::ToolSelect,
+        Self::ToolAdd,
+        Self::ToolText,
+        Self::ToolLink,
+        Self::ToolSection,
+        Self::ToolDirection,
+        Self::ToggleEraseMode,
         Self::ToggleGrid,
+        Self::ToggleLinkHighlights,
+        Self::ToggleDirections,
         Self::ToggleTrackInfo,
         Self::ToggleTrainInfo,
         Self::ToggleTrainTimetable,
+        Self::ModeRailway,
+        Self::ModeOperate,
         Self::OperateRunPause,
         Self::OperateSlower,
         Self::OperateFaster,
@@ -122,43 +171,68 @@ impl ShortcutId {
         Self::ZoomOut,
         Self::FitToView,
         Self::GoHome,
+        Self::SetHome,
         Self::Save,
         Self::Load,
-        Self::Help,
+        Self::Undo,
+        Self::Redo,
+        Self::Cut,
+        Self::Copy,
+        Self::Paste,
+        Self::DeleteElement,
+        Self::DeleteElementBackspace,
         Self::Escape,
+        Self::Help,
     ];
 
     pub fn shortcut(self) -> Shortcut {
-        use ShortcutGroup::{Display, Edit, File, Help, Operate, View};
+        use ShortcutGroup::{Display, Edit, File, Help, Mode, Operate, Tools, View};
         let id = self;
         match self {
+            // why: digits follow the toolbar top to bottom, so 1-6 reads in the same order.
+            Self::ToolSelect => plain(id, "1", &["1"], "Select", Tools),
+            // why: the same palette also places platforms, concourses, parapets, names and crossings.
+            Self::ToolAdd => plain(id, "2", &["2"], "Add track or element", Tools),
+            Self::ToolText => plain(id, "3", &["3"], "Add text", Tools),
+            Self::ToolLink => plain(id, "4", &["4"], "Link", Tools),
+            Self::ToolSection => plain(id, "5", &["5"], "Set speed & length", Tools),
+            Self::ToolDirection => plain(id, "6", &["6"], "Set direction", Tools),
+            Self::ToggleEraseMode => {
+                plain(id, "e", &["E"], "Erase directions (direction tool)", Tools)
+            }
+            // why: mnemonic letters, because the tools already took the digits.
             Self::ToggleGrid => plain(id, "g", &["G"], "Show grid", Display),
+            Self::ToggleLinkHighlights => plain(id, "l", &["L"], "Show link highlights", Display),
+            Self::ToggleDirections => plain(id, "d", &["D"], "Show direction arrows", Display),
             Self::ToggleTrackInfo => plain(id, "i", &["I"], "Show track info", Display),
             Self::ToggleTrainInfo => plain(id, "h", &["H"], "Show train info", Display),
             Self::ToggleTrainTimetable => plain(id, "b", &["B"], "Show train timetable", Display),
+            // why: one key per mode, so a key always lands in the same place. Letters, because the tools own the digits.
+            Self::ModeRailway => plain(id, "r", &["R"], "Railway mode", Mode),
+            Self::ModeOperate => plain(id, "o", &["O"], "Operate mode", Mode),
             // why: route kinds use their initials. The railway tools own the digits RailOS used for them.
             Self::OperateRunPause => plain(id, "p", &["P"], "Run / pause the clock", Operate),
             Self::OperateSlower => plain(id, ",", &[","], "Slow the clock down", Operate),
             Self::OperateFaster => plain(id, ".", &["."], "Speed the clock up", Operate),
             Self::RouteAuto => plain(id, "a", &["A"], "Automatic signals route", Operate),
-            Self::RouteAutoAll => Shortcut {
+            Self::RouteAutoAll => modified(
                 id,
-                key: "shift-a",
-                mac: &["⇧", "A"],
-                other: &["Shift", "A"],
-                label: "Set every automatic signals route",
-                group: Operate,
-            },
+                "shift-a",
+                &["⇧", "A"],
+                &["Shift", "A"],
+                "Set every automatic signals route",
+                Operate,
+            ),
             Self::RoutePreferred => plain(id, "s", &["S"], "Preferred route", Operate),
             Self::RouteUnrestricted => plain(id, "u", &["U"], "Unrestricted route", Operate),
-            Self::RouteCallOn => Shortcut {
+            Self::RouteCallOn => modified(
                 id,
-                key: "shift-o",
-                mac: &["⇧", "O"],
-                other: &["Shift", "O"],
-                label: "Calling-on signal",
-                group: Operate,
-            },
+                "shift-o",
+                &["⇧", "O"],
+                &["Shift", "O"],
+                "Calling-on signal",
+                Operate,
+            ),
             Self::RouteCancel => plain(
                 id,
                 "c",
@@ -172,24 +246,42 @@ impl ShortcutId {
             Self::ZoomOut => plain(id, "-", &["-"], "Zoom out", View),
             Self::FitToView => plain(id, "f", &["F"], "Fit to view", View),
             Self::GoHome => plain(id, "home", &["Home"], "Go to the home view", View),
-            Self::Save => Shortcut {
+            Self::SetHome => modified(
                 id,
-                key: "secondary-s",
-                mac: &["⌘", "S"],
-                other: &["Ctrl", "S"],
-                label: "Save",
-                group: File,
-            },
-            Self::Load => Shortcut {
+                "shift-h",
+                &["⇧", "H"],
+                &["Shift", "H"],
+                "Set the home view",
+                View,
+            ),
+            Self::Save => modified(id, "secondary-s", &["⌘", "S"], &["Ctrl", "S"], "Save", File),
+            Self::Load => modified(id, "secondary-o", &["⌘", "O"], &["Ctrl", "O"], "Load", File),
+            Self::Undo => modified(id, "secondary-z", &["⌘", "Z"], &["Ctrl", "Z"], "Undo", Edit),
+            Self::Redo => modified(
                 id,
-                key: "secondary-o",
-                mac: &["⌘", "O"],
-                other: &["Ctrl", "O"],
-                label: "Load",
-                group: File,
-            },
-            Self::Help => plain(id, "?", &["?"], "Keyboard shortcuts", Help),
+                "secondary-shift-z",
+                &["⌘", "⇧", "Z"],
+                &["Ctrl", "Shift", "Z"],
+                "Redo",
+                Edit,
+            ),
+            Self::Cut => modified(id, "secondary-x", &["⌘", "X"], &["Ctrl", "X"], "Cut", Edit),
+            Self::Copy => modified(id, "secondary-c", &["⌘", "C"], &["Ctrl", "C"], "Copy", Edit),
+            Self::Paste => modified(
+                id,
+                "secondary-v",
+                &["⌘", "V"],
+                &["Ctrl", "V"],
+                "Paste",
+                Edit,
+            ),
+            // why: a Mac laptop has only Backspace, under the name Delete, so both keys do it.
+            Self::DeleteElement => plain(id, "delete", &["Delete"], "Delete selection", Edit),
+            Self::DeleteElementBackspace => {
+                plain(id, "backspace", &["Backspace"], "Delete selection", Edit)
+            }
             Self::Escape => plain(id, "escape", &["Esc"], "Cancel / back out", Edit),
+            Self::Help => plain(id, "?", &["?"], "Keyboard shortcuts", Help),
         }
     }
 }
@@ -206,6 +298,7 @@ pub const DIALOG_DESCRIPTION: &str = "Drag or use the arrow keys to pan; scroll 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ShortcutState {
+    pub mode: AppMode,
     /// A railway and timetable are open for operating.
     pub session_open: bool,
     /// why: calling-on (§5.13) is offered only while some train can take it.
@@ -214,40 +307,80 @@ pub struct ShortcutState {
     /// why: a dialog that is saving or replacing the documents is open, so no key may change or reload them behind it.
     pub documents_locked: bool,
     pub shortcuts_open: bool,
+    /// The direction tool is in hand.
+    pub direction_tool: bool,
+    pub element_selected: bool,
+    pub area_selected: bool,
+    pub piece_held: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    /// why: the direction tool stays dead until every link is joined and every portal paired.
+    pub railway_connected: bool,
+    /// A dialog of the railway editor is asking for text.
+    pub edit_dialog_open: bool,
 }
 
 /// why: mirrors the buttons' disabled states, so a key cannot do what its button refuses.
 pub fn is_live(id: ShortcutId, state: &ShortcutState) -> bool {
+    use ShortcutId as Id;
     // why: the shortcuts overlay has no input, so letters would reach the map behind it.
-    let typing_dialog_open = state.operate_dialog_open || state.documents_locked;
+    let typing_dialog_open =
+        state.edit_dialog_open || state.operate_dialog_open || state.documents_locked;
     let overlay_open = typing_dialog_open || state.shortcuts_open;
+    // why: the map is read-only outside railway mode, so its keys die with the toolbar.
+    let editing = state.mode == AppMode::Railway;
+    let tools_live = !overlay_open && editing;
     let operate_live = !overlay_open && state.session_open;
+    // why: while a piece is held, Delete could mean the piece or the area it came from.
+    let can_delete =
+        tools_live && !state.piece_held && (state.element_selected || state.area_selected);
     match id {
-        ShortcutId::ToggleGrid
-        | ShortcutId::ToggleTrackInfo
-        | ShortcutId::ToggleTrainInfo
-        | ShortcutId::ToggleTrainTimetable
-        | ShortcutId::ZoomIn
-        | ShortcutId::ZoomOut
-        | ShortcutId::FitToView
-        | ShortcutId::GoHome => !overlay_open,
-        ShortcutId::OperateRunPause
-        | ShortcutId::OperateSlower
-        | ShortcutId::OperateFaster
-        | ShortcutId::RouteAuto
-        | ShortcutId::RouteAutoAll
-        | ShortcutId::RoutePreferred
-        | ShortcutId::RouteUnrestricted
-        | ShortcutId::RouteCancel
-        | ShortcutId::OperateLog
-        | ShortcutId::OperateActionsDue => operate_live,
-        ShortcutId::RouteCallOn => operate_live && state.can_call_on,
-        ShortcutId::Save => state.session_open,
-        ShortcutId::Load => !typing_dialog_open,
+        Id::ToolSelect
+        | Id::ToolAdd
+        | Id::ToolText
+        | Id::ToolLink
+        | Id::ToolSection
+        | Id::SetHome
+        | Id::Paste => tools_live,
+        Id::ToolDirection => tools_live && state.railway_connected,
+        Id::ToggleEraseMode => tools_live && state.direction_tool,
+        Id::Cut | Id::Copy => tools_live && state.area_selected,
+        Id::DeleteElement | Id::DeleteElementBackspace => can_delete,
+        Id::Undo => tools_live && state.can_undo,
+        Id::Redo => tools_live && state.can_redo,
+        Id::ToggleGrid
+        | Id::ToggleLinkHighlights
+        | Id::ToggleDirections
+        | Id::ToggleTrackInfo
+        | Id::ToggleTrainInfo
+        | Id::ToggleTrainTimetable
+        | Id::ZoomIn
+        | Id::ZoomOut
+        | Id::FitToView
+        | Id::GoHome => !overlay_open,
+        // why: leaving a session throws it away. R sits among the signalling keys, so a slip would end it. The switcher's buttons remain the way out.
+        Id::ModeRailway => !overlay_open && state.mode != AppMode::Operate,
+        // why: a gated mode's key stays live, so that the refusal is said.
+        Id::ModeOperate => !overlay_open,
+        Id::OperateRunPause
+        | Id::OperateSlower
+        | Id::OperateFaster
+        | Id::RouteAuto
+        | Id::RouteAutoAll
+        | Id::RoutePreferred
+        | Id::RouteUnrestricted
+        | Id::RouteCancel
+        | Id::OperateLog
+        | Id::OperateActionsDue => operate_live,
+        Id::RouteCallOn => operate_live && state.can_call_on,
+        // why: while operating it opens the saves, which hold the session.
+        Id::Save => state.mode != AppMode::Operate || state.session_open,
+        // why: loading would swap the map under the running session.
+        Id::Load => state.mode != AppMode::Operate && !typing_dialog_open,
         // why: the key that opens the reference has to close it, so it cannot be gated on that overlay.
-        ShortcutId::Help => !typing_dialog_open,
+        Id::Help => !typing_dialog_open,
         // why: Escape has to work because an overlay is open.
-        ShortcutId::Escape => true,
+        Id::Escape => true,
     }
 }
 

@@ -1,8 +1,10 @@
 //! The map: elements on a grid, their names, and the pictures behind them.
 
+pub mod area;
 mod check;
 pub mod connectivity;
 mod edit;
+mod edit_record;
 pub mod home_view;
 mod ids;
 mod load;
@@ -17,6 +19,8 @@ mod store;
 mod text_linking;
 mod track_edit;
 
+pub use area::{AreaValues, MapArea, MapPiece};
+pub use edit_record::EditRecord;
 pub use home_view::HomeView;
 pub use ids::{
     ConcourseId, ElementRef, NamedLocationId, NamedRef, ParapetId, PictureId, TextId, TrackId,
