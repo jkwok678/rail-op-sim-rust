@@ -1,5 +1,6 @@
 //! Track, map, timetable, validation and files. No interface code and no engine.
 
+pub mod csv;
 pub mod elements;
 pub mod enums;
 pub mod error;

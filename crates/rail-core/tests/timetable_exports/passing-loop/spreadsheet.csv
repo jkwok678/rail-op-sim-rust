@@ -1,0 +1,20 @@
+﻿"Timetable: Passing loop tutorial;  Start time: 08:00"
+
+"West to East, calling at Oakley; Mass 100Te; Power 1000kW; Brake force 50Te; Maximum speed 80 km/h"
+,1T01
+
+"Enters at (0, 0)",08:00
+Arrives at Oakley,08:02
+Departs from Oakley,08:03
+"Exits railway at (24, 0)",08:05
+
+
+"East to West, calling at Oakley; Mass 100Te; Power 1000kW; Brake force 50Te; Maximum speed 80 km/h"
+,1T02
+
+"Enters at (24, 0)",08:00
+Arrives at Oakley,08:02
+Departs from Oakley,08:03
+"Exits railway at (0, 0)",08:05
+
+

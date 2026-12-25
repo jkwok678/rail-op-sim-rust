@@ -1,0 +1,6 @@
+Timetable: Tutorial;  Start time: 08:00
+
+08:00 1T01 Enters at (0, 0)
+08:01 1T01 Arrives at Elmfield
+08:02 1T01 Departs from Elmfield
+08:03 1T01 Exits railway at (15, 0)

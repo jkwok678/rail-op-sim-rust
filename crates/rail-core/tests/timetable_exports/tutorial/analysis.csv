@@ -1,0 +1,52 @@
+﻿Timetable analysis for timetable: 'Tutorial'
+
+
+Arrival & pass analysis: an asterisk means that the number of same approach code arrivals and passes is equal to or greater than the number of platforms.
+If the total number of arrivals and passes at the same time exceeds the number of platforms the 'Trains present at location analysis' will show an asterisk.
+
+Location,Number of,Number of,Services arriving within 3 minutes with their arrival times and approach codes
+,Platforms,Trains
+
+Nothing to report for arrivals
+
+
+Departure & pass analysis: an asterisk means that the number of same exit code departures and passes is equal to or greater than the number of platforms.
+If the total number of departures and passes at the same time exceeds the number of platforms the 'Trains present at location analysis' will show an asterisk.
+
+Location,Number of,Number of,Services departing within 3 minutes with their departure times and exit codes
+,Platforms,Trains
+
+Nothing to report for departures
+
+
+Trains present at location analysis: an asterisk means that the number of trains at the location is greater than the number of platforms.
+
+Location,Number of,Number of,Time,Services at the location at that time
+,Platforms,Trains
+
+Nothing to report for trains at locations
+
+
+Train facing direction on creation analysis: services facing buffers on creation with no immediate change of direction.
+
+Service,Time,Location
+
+Nothing to report for train facing directions
+
+
+Possibly missing changes of direction: the location is visited twice with no change of direction between.
+These should be checked to see if there is a good reason for leaving the change out.
+
+Service,Time,Location
+
+Nothing to report for missing changes of direction
+
+
+"Questionable change of direction analysis: no location is visited both before and after the change, not counting where it happens."
+These are probably valid for movements to and from depots but all should be checked.
+
+Service,Time,Location
+
+Nothing to report for questionable changes of direction
+
+
