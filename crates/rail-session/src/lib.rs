@@ -30,6 +30,7 @@ pub mod train_dialogs;
 pub mod train_info;
 pub mod train_menu;
 pub mod train_motion;
+pub mod tutorials;
 
 #[cfg(test)]
 pub(crate) mod test_fixtures;
