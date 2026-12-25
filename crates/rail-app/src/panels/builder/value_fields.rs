@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 /// A number as a browser reads the text of a field.
-fn number(raw: &str) -> Option<f64> {
+pub(crate) fn number(raw: &str) -> Option<f64> {
     let text = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if text.is_empty() {
         return Some(0.0);
