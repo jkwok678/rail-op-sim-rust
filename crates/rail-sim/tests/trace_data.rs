@@ -142,13 +142,15 @@ fn every_checkpoint_builds_its_view_and_the_changes_to_the_next() {
                 apply_view_changes(seen, tracker.drain(reader, &snapshot.max_lateness));
                 assert_eq!(*seen, view, "{path} from changes");
                 let still = serde_json::to_value(tracker.drain(reader, &snapshot.max_lateness));
-                let still: Vec<String> = still
+                let mut still: Vec<String> = still
                     .unwrap()
                     .as_object()
                     .unwrap()
                     .keys()
                     .cloned()
                     .collect();
+                // why: another crate in the build may have JSON objects keep their own order.
+                still.sort();
                 assert_eq!(
                     still,
                     ["counters", "message", "run", "speed", "time", "trains"]

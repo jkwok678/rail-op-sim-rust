@@ -2,8 +2,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::context::testing::{Bench, empty_state, row};
+use crate::fixtures::{cell, line};
 use crate::graph::NodeId;
-use crate::types::{Departure, Failure, LogLevel};
+use crate::types::{Departure, Failure, LogLevel, RouteKind};
 
 fn lines(count: usize) -> Vec<LogLine> {
     (0..count)
@@ -134,4 +135,69 @@ fn a_missing_field_is_refused_wherever_it_is() {
             assert!(parse_engine_snapshot(part).is_err(), "{path}/{name}");
         }
     }
+}
+
+fn refusal(change: impl FnOnce(&mut SimState)) -> Option<String> {
+    let mut bench = Bench::on(&line("X->->->->-X"));
+    bench.set(2, 4, RouteKind::Preferred);
+    bench.put_train(cell(6, 0), cell(7, 0));
+    change(&mut bench.state);
+    let snapshot = take_snapshot(&bench.state, &[], &MaxLateness::default(), false);
+    check_snapshot_fits(&bench.graph, &snapshot)
+        .err()
+        .map(|error| error.to_string())
+}
+
+type Change = fn(&mut SimState);
+
+#[test]
+fn refuses_what_no_session_holds() {
+    assert_eq!(refusal(|_| {}), None);
+    let train = |state: &mut SimState| state.trains.iter().next().unwrap().clone();
+    let cases: [(&str, Change); 12] = [
+        ("A train is on no track.", |s| {
+            s.trains.iter_mut().for_each(|t| t.segs.clear());
+        }),
+        ("A train is on track that does not join up.", |s| {
+            s.trains.iter_mut().for_each(|t| t.segs.reverse());
+        }),
+        ("A train is on track that does not join up.", |s| {
+            s.trains.iter_mut().for_each(|t| t.segs[0].exit = 4);
+        }),
+        ("A route is over track that does not join up.", |s| {
+            s.routes[0].segs.reverse();
+        }),
+        ("Two routes are set over the same track.", |s| {
+            let copy = s.routes[0].clone();
+            s.routes.push(copy);
+        }),
+        ("The clock is part way through more than a step.", |s| {
+            s.carry = 2.0;
+        }),
+        ("The clock is part way through more than a step.", |s| {
+            s.carry = f64::NAN;
+        }),
+        ("The clock speed is not one there is.", |s| s.speed = 1e9),
+        ("A time is not a time.", |s| s.time = f64::INFINITY),
+        ("A train is past the end of its track.", |s| {
+            s.trains.iter_mut().for_each(|t| t.front_m = 1e9);
+        }),
+        ("A train has a number that no train has.", |s| {
+            s.trains.iter_mut().for_each(|t| t.brake_rate = 0.0);
+        }),
+        ("A train has a number that has not been given out.", |s| {
+            s.next_train_id = 1;
+        }),
+    ];
+    for (reason, change) in cases {
+        let said = format!("The saved session is not usable. {reason}");
+        assert_eq!(refusal(change), Some(said));
+    }
+    assert_eq!(
+        refusal(|s| {
+            let copy = train(s);
+            s.trains.push(copy);
+        }),
+        Some("The saved session is not usable. Two trains have the same number.".to_owned())
+    );
 }
