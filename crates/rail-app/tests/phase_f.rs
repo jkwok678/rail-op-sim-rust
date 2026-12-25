@@ -7,18 +7,21 @@ mod common;
 use std::{fs, path::PathBuf};
 
 use common::*;
+use futures::channel::mpsc;
 use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt as _};
 use rail_app::{
     commands::{Command, Run},
     railos_import::prepare_railos_export,
     railway::Source,
+    shell::Shell,
 };
-use rail_core::{enums::ExitType, track::TrackData};
+use rail_core::{enums::ExitType, timetable::Cell, track::TrackData};
 use rail_session::{
     documents::{DocumentFileFormat, TUTORIAL},
     saves::AppMode,
     tutorials::{BUILD_STEPS, LessonId, TUTORIAL_STEPS},
 };
+use url::Url;
 
 fn said(id: impl Into<gpui_kit::SharedString>, cx: &mut VisualTestContext) -> String {
     let id: gpui_kit::SharedString = id.into();
@@ -172,6 +175,16 @@ fn railos_import_dialog_loads_lea_valley_and_shows_warnings_banner(cx: &mut Test
     dispatch(Command::ImportRailos, cx);
     assert!(has("railos-dialog", cx));
     assert_eq!(said("railos-dialog-title", cx), "Import from RailOS");
+    let (dialog, close) = cx.update(|window, _| {
+        (
+            window.find("railos-dialog").bounds(),
+            window.find("railos-close").bounds(),
+        )
+    });
+    assert!(close.right() <= dialog.right(), "{close:?} {dialog:?}");
+    click("railos-close", cx);
+    assert!(!has("railos-dialog", cx));
+    dispatch(Command::ImportRailos, cx);
 
     let paths = vec![
         test_data("Lea Valley.rly"),
@@ -294,4 +307,53 @@ fn save_format_setting_applies_to_new_railways_and_timetables(cx: &mut TestAppCo
     });
     assert_eq!(rail_fmt, DocumentFileFormat::Yaml);
     assert_eq!(tt_fmt, DocumentFileFormat::Yaml);
+}
+
+#[gpui_kit::test]
+fn files_sent_by_the_system_open_and_ask_before_replacing_work(cx: &mut TestAppContext) {
+    start(cx);
+    let folder = Folder::new();
+    let fake = Fake::default();
+    let (shell, cx) = window(&folder.0, Some(&fake), cx);
+    let tracks = |cx: &mut VisualTestContext| {
+        cx.read(|cx| {
+            let app = shell.read(cx).app().read(cx);
+            app.editor().read(cx).map().total_track()
+        })
+    };
+    let (send, sent) = mpsc::unbounded();
+    cx.update(|window, cx| shell.update(cx, |_, cx| Shell::open_sent(sent, window, cx)));
+
+    // why: Finder writes a space as %20, and an address that is no file is passed over.
+    let railway = Url::from_file_path(fs::canonicalize(test_data("Lea Valley.rly")).unwrap());
+    let railway = railway.unwrap().to_string();
+    assert!(railway.contains("Lea%20Valley.rly"), "{railway}");
+    send.unbounded_send(vec!["https://example.com/a.rly".to_owned()])
+        .unwrap();
+    frame(cx);
+    assert_eq!(tracks(cx), 0);
+    send.unbounded_send(vec![railway.clone()]).unwrap();
+    frame(cx);
+    assert!(tracks(cx) > 1000);
+    assert!(!has("welcome", cx));
+
+    let imported = tracks(cx);
+    cx.update(|_, cx| {
+        let editor = shell.read(cx).app().read(cx).editor().clone();
+        editor.update(cx, |editor, cx| {
+            let (gx, gy) = (-200..200)
+                .flat_map(|gx| (-200..200).map(move |gy| (gx, gy)))
+                .find(|&(gx, gy)| editor.map().track_at(gx, gy).is_some())
+                .unwrap();
+            editor.delete_cell(Cell { gx, gy });
+            cx.notify();
+        });
+    });
+    frame(cx);
+    send.unbounded_send(vec![railway]).unwrap();
+    frame(cx);
+    assert!(has("replace-work", cx));
+    assert_eq!(tracks(cx), imported - 1);
+    click("replace-confirm", cx);
+    assert_eq!(tracks(cx), imported);
 }

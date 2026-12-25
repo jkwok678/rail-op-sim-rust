@@ -332,6 +332,8 @@ pub fn railos_dialog(
         .gap_2()
         .child(
             div()
+                .flex_1()
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -348,6 +350,7 @@ pub fn railos_dialog(
         )
         .child(
             Button::new("railos-close")
+                .flex_none()
                 .ghost()
                 .xsmall()
                 .icon(IconName::Close)

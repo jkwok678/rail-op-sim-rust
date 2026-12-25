@@ -21,6 +21,8 @@ thiserror.workspace = true
 # why: the engine's thread wakes the window through a channel.
 futures = "0.3"
 dirs = "6"
+# why: Finder names the files it sends as `file://` addresses.
+url = "2"
 # why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither. The formats are
 # those a railway's pictures come in.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }

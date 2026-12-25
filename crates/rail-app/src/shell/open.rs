@@ -2,11 +2,13 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use futures::{StreamExt as _, channel::mpsc};
 use gpui_kit::{prelude::*, *};
 use rail_session::{
     documents::{check_operate, open_timetable},
     saves::AppMode,
 };
+use url::Url;
 
 use super::{
     RailwayDocument, Shell, TimetableDocument,
@@ -17,11 +19,47 @@ use crate::{
     railway::{self, OpenError, Source},
 };
 
+fn paths_of(urls: &[String]) -> Vec<PathBuf> {
+    urls.iter()
+        .filter_map(|url| Url::parse(url).ok())
+        .filter(|url| url.scheme() == "file")
+        .filter_map(|url| url.to_file_path().ok())
+        .collect()
+}
+
 impl Shell {
     /// Loads off the main thread and shows what was opened, ready to operate if
     /// it can be. If it cannot be loaded, what is open stays and the reason is shown.
     pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
         self.open_source(source, None, window, cx);
+    }
+
+    /// Opens the files the system sends, as when one is double-clicked in Finder.
+    pub fn open_sent(
+        mut sent: mpsc::UnboundedReceiver<Vec<String>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(urls) = sent.next().await {
+                let mut paths = paths_of(&urls);
+                let source = match paths.len() {
+                    0 => continue,
+                    1 => paths.pop().map(Source::File),
+                    _ => Some(Source::Files(paths)),
+                };
+                let opened = this.update_in(cx, |this, window, cx| {
+                    if let Some(source) = source {
+                        this.railos.close();
+                        this.open(source, window, cx);
+                    }
+                });
+                if opened.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     /// Opens what was picked in the file dialog, which leaves the mode as it is.
