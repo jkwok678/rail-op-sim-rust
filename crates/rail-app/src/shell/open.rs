@@ -12,7 +12,10 @@ use super::{
     RailwayDocument, Shell, TimetableDocument,
     flow::{Ask, FailureAt, NewTimetable, Opened, Railway, asks},
 };
-use crate::railway::{self, OpenError, Source};
+use crate::{
+    railos_import::{ImportNotice, is_railos_path},
+    railway::{self, OpenError, Source},
+};
 
 impl Shell {
     /// Loads off the main thread and shows what was opened, ready to operate if
@@ -59,6 +62,38 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.load(FailureAt::Timetable, window, cx, move || {
+            if is_railos_path(&path) {
+                let loaded = railway::load(&Source::File(path))?;
+                let import_notice = (!loaded.warnings.is_empty()).then_some(ImportNotice {
+                    file_names: loaded.imported_names,
+                    warnings: loaded.warnings,
+                    exported: false,
+                    expanded: false,
+                });
+                let timetable = loaded
+                    .timetable
+                    .ok_or_else(|| OpenError::Railos("Pick a .ttb timetable file.".to_owned()))?;
+                return Ok(Opened {
+                    ask: Ask::Replace {
+                        title: "Open this timetable?".to_owned(),
+                        confirm: "Replace timetable",
+                    },
+                    session_lost: false,
+                    railway: None,
+                    timetable: Some(NewTimetable {
+                        timetable: timetable.timetable,
+                        document: TimetableDocument {
+                            format: timetable.format,
+                            path: None,
+                        },
+                    }),
+                    mode: AppMode::Timetable,
+                    snapshot: None,
+                    from_files: true,
+                    import_notice,
+                    start_tutorial: None,
+                });
+            }
             let file = open_timetable(&path)?;
             Ok(Opened {
                 ask: Ask::Replace {
@@ -77,6 +112,8 @@ impl Shell {
                 mode: AppMode::Timetable,
                 snapshot: None,
                 from_files: true,
+                import_notice: None,
+                start_tutorial: None,
             })
         });
     }
@@ -122,16 +159,24 @@ impl Shell {
             };
             // why: a scenario's timetable has no file of the player's to save to.
             let timetable_path = loaded.timetable.as_ref().and_then(|file| match &source {
-                Source::File(path) => Some(path.clone()),
+                Source::File(path) if !is_railos_path(path) => Some(path.clone()),
                 Source::Files(paths) => paths
                     .iter()
                     .rev()
                     .find(|path| {
-                        path.file_name()
-                            .is_some_and(|name| name.to_string_lossy() == file.name.as_str())
+                        !is_railos_path(path)
+                            && path
+                                .file_name()
+                                .is_some_and(|name| name.to_string_lossy() == file.name.as_str())
                     })
                     .cloned(),
-                Source::Bundled | Source::Scenario { .. } => None,
+                Source::File(_) | Source::Bundled | Source::Scenario { .. } => None,
+            });
+            let import_notice = (!loaded.warnings.is_empty()).then_some(ImportNotice {
+                file_names: loaded.imported_names,
+                warnings: loaded.warnings,
+                exported: false,
+                expanded: false,
             });
             Ok(Opened {
                 ask,
@@ -139,6 +184,8 @@ impl Shell {
                 mode,
                 snapshot: None,
                 from_files: true,
+                import_notice,
+                start_tutorial: None,
                 timetable: loaded.timetable.map(|file| NewTimetable {
                     timetable: file.timetable,
                     document: TimetableDocument {

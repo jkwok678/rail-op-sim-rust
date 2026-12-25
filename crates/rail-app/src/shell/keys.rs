@@ -33,7 +33,10 @@ impl Shell {
                 .and_then(|session| session.view.as_ref())
                 .is_some_and(|view| view.trains.iter().any(|train| train.calling_on_allowed)),
             operate_dialog_open: session.is_some_and(|session| session.operate_dialog_open()),
-            documents_locked: app.home_open() || app.saves_open() || app.asking(),
+            documents_locked: app.home_open()
+                || app.saves_open()
+                || app.asking()
+                || self.railos.open,
             shortcuts_open: app.shortcuts_open(),
             direction_tool: editor.tool() == Tool::Direction,
             element_selected: editor.selected_element.is_some(),
@@ -107,6 +110,13 @@ impl Shell {
             Command::ClearTimetable => self.clear_timetable(window, cx),
             Command::Export(export) => self.export_timetable(export, window, cx),
             Command::SaveImage(kind) => self.save_image(kind, window, cx),
+            Command::ImportRailos => self.open_railos_dialog(cx),
+            Command::ExportRailos => self.export_railos_timetable(window, cx),
+            Command::SaveFormat(format) => self.app.update(cx, |app, cx| {
+                app.change_settings(|settings| settings.save_format = format, cx);
+            }),
+            Command::Tutorial(lesson) => self.start_tutorial(lesson, window, cx),
+            Command::CheckUpdates => self.check_for_updates(window, cx),
             Command::Saves => self.app.update(cx, |app, cx| app.set_saves_open(true, cx)),
             Command::Scenario(at) => {
                 if let Some(scenario) = SCENARIOS.get(at) {
@@ -273,6 +283,10 @@ impl Shell {
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.question.is_some() {
             self.keep_work(window, cx);
+            return;
+        }
+        if self.railos.open {
+            self.close_railos_dialog(window, cx);
             return;
         }
         let app = self.app.read(cx);

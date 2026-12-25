@@ -2,7 +2,12 @@
 
 use gpui_kit::{App, Menu, MenuItem};
 use rail_editor::tools::Tool;
-use rail_session::{documents::SCENARIOS, saves::AppMode, shortcuts::ShortcutId};
+use rail_session::{
+    documents::{DocumentFileFormat, SCENARIOS},
+    saves::AppMode,
+    shortcuts::ShortcutId,
+    tutorials::LessonId,
+};
 
 use crate::{
     commands::{Command, Quit, Run},
@@ -74,6 +79,9 @@ pub const VIEW: &[Item] = &[
     Do(Command::Theme(ThemeChoice::Dark)),
     Do(Command::Theme(ThemeChoice::System)),
     Line,
+    Do(Command::SaveFormat(DocumentFileFormat::Json)),
+    Do(Command::SaveFormat(DocumentFileFormat::Yaml)),
+    Line,
     key(Id::Help),
 ];
 
@@ -122,6 +130,7 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
             let checked = match command {
                 Command::Toggle(toggle) => settings.is_on(toggle),
                 Command::Theme(choice) => settings.theme == choice,
+                Command::SaveFormat(format) => settings.save_format == format,
                 Command::Key(_)
                 | Command::Tool(_)
                 | Command::NewRailway
@@ -130,6 +139,10 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 | Command::ClearTimetable
                 | Command::Export(_)
                 | Command::SaveImage(_)
+                | Command::ImportRailos
+                | Command::ExportRailos
+                | Command::Tutorial(_)
+                | Command::CheckUpdates
                 | Command::Saves
                 | Command::Scenario(_)
                 | Command::Home
@@ -170,6 +183,7 @@ fn file_menu(state: &MenuState<'_>) -> Menu {
     }
     items.extend([
         item(key(Id::Load), settings),
+        item(Do(Command::ImportRailos), settings),
         MenuItem::submenu(Menu::new("Open Scenario").items(scenarios)),
         MenuItem::separator(),
     ]);
@@ -179,6 +193,7 @@ fn file_menu(state: &MenuState<'_>) -> Menu {
             item(Do(Command::SaveTimetableAs), settings),
             item(Do(Command::Export(TimetableExport::TextList)), settings),
             item(Do(Command::Export(TimetableExport::Spreadsheet)), settings),
+            item(Do(Command::ExportRailos), settings),
         ]);
     } else {
         items.extend([
@@ -217,6 +232,20 @@ fn edit_menu(state: &MenuState<'_>) -> Menu {
     ])
 }
 
+fn help_menu(settings: &Settings) -> Menu {
+    let tutorials = LessonId::ALL
+        .into_iter()
+        .map(|lesson| item(Do(Command::Tutorial(lesson)), settings))
+        .collect::<Vec<_>>();
+    Menu::new("Help").items([
+        MenuItem::submenu(Menu::new("Tutorials").items(tutorials)),
+        MenuItem::separator(),
+        item(key(Id::Help), settings),
+        MenuItem::separator(),
+        item(Do(Command::CheckUpdates), settings),
+    ])
+}
+
 /// The whole bar, with the switches as they are now set.
 pub fn menu_bar(state: &MenuState<'_>) -> Vec<Menu> {
     let settings = &state.settings;
@@ -236,6 +265,7 @@ pub fn menu_bar(state: &MenuState<'_>) -> Vec<Menu> {
             &[Do(Command::Minimize), Do(Command::ZoomWindow)],
             settings,
         ),
+        help_menu(settings),
     ]
 }
 

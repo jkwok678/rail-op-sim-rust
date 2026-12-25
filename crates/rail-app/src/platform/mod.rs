@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 pub mod sound;
+pub mod updates;
 
 /// Where the settings are kept, or `None` when the system has no such place.
 pub fn settings_file() -> Option<PathBuf> {

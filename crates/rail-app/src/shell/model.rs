@@ -15,6 +15,7 @@ use rail_session::{
     messages::RequestId,
     saves::{AppMode, OpenedSave},
     session::Session,
+    tutorials::LessonId,
 };
 
 use crate::{
@@ -50,6 +51,8 @@ pub enum AppEvent {
     SaveRailway {
         choose: bool,
     },
+    /// Start an interactive tutorial lesson.
+    StartTutorial(LessonId),
 }
 
 /// What is known of the open railway that the editor does not hold.
@@ -365,6 +368,10 @@ impl AppModel {
 
     pub fn open(&mut self, source: Source, cx: &mut Context<Self>) {
         cx.emit(AppEvent::Open(source));
+    }
+
+    pub fn start_tutorial(&mut self, lesson: LessonId, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::StartTutorial(lesson));
     }
 
     pub fn choose_files(&mut self, cx: &mut Context<Self>) {

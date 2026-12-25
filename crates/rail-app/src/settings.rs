@@ -6,6 +6,7 @@ use std::{
     path::Path,
 };
 
+use rail_session::documents::DocumentFileFormat;
 use serde_json::{Map, Value};
 
 /// why: far past what the file holds, so only a file that is not ours is refused.
@@ -112,9 +113,25 @@ impl Toggle {
     }
 }
 
+fn format_key(format: DocumentFileFormat) -> &'static str {
+    match format {
+        DocumentFileFormat::Json => "json",
+        DocumentFileFormat::Yaml => "yaml",
+    }
+}
+
+fn format_from_key(key: &str) -> Option<DocumentFileFormat> {
+    match key {
+        "json" => Some(DocumentFileFormat::Json),
+        "yaml" => Some(DocumentFileFormat::Yaml),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub theme: ThemeChoice,
+    pub save_format: DocumentFileFormat,
     pub show_track_info: bool,
     pub show_train_info: bool,
     pub show_train_timetable: bool,
@@ -143,11 +160,17 @@ impl Settings {
                 .unwrap_or_else(|| toggle.default_on())
         };
         let theme = stored.get("theme").and_then(Value::as_str);
+        let save_format = stored
+            .get("saveFormat")
+            .and_then(Value::as_str)
+            .and_then(format_from_key)
+            .unwrap_or(DocumentFileFormat::Yaml);
         Self {
             theme: ThemeChoice::ALL
                 .into_iter()
                 .find(|choice| Some(choice.key()) == theme)
                 .unwrap_or_default(),
+            save_format,
             show_track_info: on(Toggle::TrackInfo),
             show_train_info: on(Toggle::TrainInfo),
             show_train_timetable: on(Toggle::TrainTimetable),
@@ -206,6 +229,7 @@ impl Settings {
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let mut stored = Map::new();
         stored.insert("theme".to_owned(), self.theme.key().into());
+        stored.insert("saveFormat".to_owned(), format_key(self.save_format).into());
         for toggle in Toggle::ALL {
             stored.insert(toggle.key().to_owned(), self.is_on(toggle).into());
         }
@@ -251,12 +275,15 @@ mod tests {
         let path = temp("round").join("settings.json");
         let mut settings = Settings {
             theme: ThemeChoice::Dark,
+            save_format: DocumentFileFormat::Json,
             ..Settings::default()
         };
         for toggle in Toggle::ALL {
             settings.flip(toggle);
         }
         settings.save(&path).unwrap();
+        let raw: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(raw.get("saveFormat").and_then(Value::as_str), Some("json"));
         assert_eq!(Settings::load(&path), settings);
         let folder = path.parent().unwrap();
         assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
@@ -269,6 +296,7 @@ mod tests {
         fs::write(&path, r#"{"theme":"dark","showTrackInfo":true}"#).unwrap();
         let settings = Settings::load(&path);
         assert_eq!(settings.theme, ThemeChoice::Dark);
+        assert_eq!(settings.save_format, DocumentFileFormat::Yaml);
         assert!(settings.show_track_info && settings.show_grid);
         assert!(!settings.show_directions && !settings.heatmap_red_high);
         fs::remove_file(&path).unwrap();
@@ -279,12 +307,13 @@ mod tests {
         let path = temp("damaged.json");
         fs::write(
             &path,
-            r#"{"flashWarnings":"no","warningSound":false,"theme":7}"#,
+            r#"{"flashWarnings":"no","warningSound":false,"theme":7,"saveFormat":"toml"}"#,
         )
         .unwrap();
         let settings = Settings::load(&path);
         assert!(settings.flash_warnings && !settings.warning_sound);
         assert_eq!(settings.theme, ThemeChoice::System);
+        assert_eq!(settings.save_format, DocumentFileFormat::Yaml);
         for bad in ["[1]", "not json", ""] {
             fs::write(&path, bad).unwrap();
             assert_eq!(Settings::load(&path), Settings::default(), "{bad}");

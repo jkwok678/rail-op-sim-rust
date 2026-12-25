@@ -18,7 +18,9 @@ use rail_sim::snapshot::EngineSnapshot;
 
 use super::{
     NEW_RAILWAY_NAME, RailwayDocument, Shell, TimetableDocument, replace_dialog, started, title,
+    tutorial::TutorialStart,
 };
+use crate::railos_import::ImportNotice;
 
 /// Whether opening something first asks about the work it replaces.
 pub(super) enum Ask {
@@ -42,7 +44,7 @@ pub(super) struct NewTimetable {
 
 impl NewTimetable {
     /// why: an empty document has no encoding of its own, so the user's stays.
-    fn empty(format: DocumentFileFormat) -> Self {
+    pub(super) fn empty(format: DocumentFileFormat) -> Self {
         Self {
             timetable: Arc::new(create_empty_timetable(0.0)),
             document: TimetableDocument { format, path: None },
@@ -62,6 +64,8 @@ pub(super) struct Opened {
     pub(super) snapshot: Option<Arc<EngineSnapshot>>,
     /// Read from files the player chose, so what is wrong with the timetable is said.
     pub(super) from_files: bool,
+    pub(super) import_notice: Option<ImportNotice>,
+    pub(super) start_tutorial: Option<TutorialStart>,
 }
 
 /// Where it is said that something could not be read.
@@ -163,6 +167,8 @@ impl Shell {
             mode,
             snapshot: operate,
             from_files: false,
+            import_notice: None,
+            start_tutorial: None,
         };
         self.show(opened, window, cx);
     }
@@ -191,6 +197,7 @@ impl Shell {
     }
 
     pub(super) fn new_railway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let format = self.app.read(cx).settings().save_format;
         let opened = Opened {
             ask: Ask::Replace {
                 title: "Start a new railway?".to_owned(),
@@ -201,14 +208,16 @@ impl Shell {
                 map: Arc::new(RailMap::new()),
                 document: RailwayDocument {
                     name: NEW_RAILWAY_NAME.to_owned(),
-                    format: self.app.read(cx).document().format,
+                    format,
                     path: None,
                 },
             }),
-            timetable: Some(NewTimetable::empty(self.app.read(cx).document().format)),
+            timetable: Some(NewTimetable::empty(format)),
             mode: AppMode::Railway,
             snapshot: None,
             from_files: false,
+            import_notice: None,
+            start_tutorial: None,
         };
         self.show(opened, window, cx);
     }
@@ -220,7 +229,7 @@ impl Shell {
             .as_ref()
             .and_then(|saver| saver.read(cx).boot_offer());
         let app = self.app.read(cx);
-        let format = app.document().format;
+        let format = app.settings().save_format;
         // why: a railway on offer to resume is the player's, though it is not open yet.
         let (railway, blocked) = match offer {
             Some(offer) => {
@@ -245,13 +254,13 @@ impl Shell {
                 confirm: "Remove all services",
             },
             session_lost: false,
-            timetable: Some(NewTimetable::empty(
-                railway.as_ref().map_or(format, |held| held.document.format),
-            )),
+            timetable: Some(NewTimetable::empty(format)),
             railway,
             mode: AppMode::Timetable,
             snapshot: None,
             from_files: false,
+            import_notice: None,
+            start_tutorial: None,
         };
         self.show(opened, window, cx);
     }
@@ -265,10 +274,12 @@ impl Shell {
             },
             session_lost: false,
             railway: None,
-            timetable: Some(NewTimetable::empty(app.document().format)),
+            timetable: Some(NewTimetable::empty(app.settings().save_format)),
             mode: app.mode(),
             snapshot: None,
             from_files: false,
+            import_notice: None,
+            start_tutorial: None,
         };
         self.show(opened, window, cx);
     }
@@ -426,12 +437,18 @@ impl Shell {
         });
         let refused = self.refusal(opened.mode, cx).is_some();
         self.blocked_notice = refused.then_some(opened.mode);
+        self.import_notice = opened.import_notice;
         let mode = if refused {
             AppMode::Railway
         } else {
             opened.mode
         };
+        // why: clear any prior lesson before entering so switching documents never leaves stale guidance.
+        self.tutorial.end();
         self.enter(mode, opened.snapshot, window, cx);
+        if !refused && let Some(start) = opened.start_tutorial {
+            self.activate_tutorial(start, cx);
+        }
         if let (Some(saver), Some(restored)) = (&self.saver, restored) {
             saver.update(cx, |saver, cx| saver.restored(&restored, cx));
         }
@@ -449,7 +466,7 @@ impl Shell {
 
     /// Takes up `mode`, which has been found open to the player. Entering
     /// operate starts a session, and leaving it ends it.
-    fn enter(
+    pub(super) fn enter(
         &mut self,
         mode: AppMode,
         snapshot: Option<Arc<EngineSnapshot>>,
@@ -459,6 +476,7 @@ impl Shell {
         if mode != AppMode::Operate {
             self.end_session(cx);
         }
+        self.tutorial.on_mode_change(mode);
         let before = self.app.read(cx).mode();
         if before != mode {
             // why: each mode's panel starts shown.

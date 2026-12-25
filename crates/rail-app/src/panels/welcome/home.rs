@@ -18,21 +18,31 @@ use rail_core::timetable::format_sim_time;
 use rail_session::{
     documents::{SCENARIOS, Scenario, open_railway, open_timetable},
     saves::{OpenedSave, saved_at},
+    tutorials::LessonId,
 };
 
 use super::{Welcome, backdrop, card, line};
-use crate::{railway::Source, shell::AppModel};
+use crate::{
+    railos_import::{
+        convert_railos_files, is_railos_image_path, is_railos_path, read_railos_source_files,
+    },
+    railway::Source,
+    shell::AppModel,
+};
 
 const TITLE: &str = "Rail Ops Sim";
 const DESCRIPTION: &str = "Pick a ready-made railway, or open your own railway and timetable.";
-const UPLOAD_DESCRIPTION: &str = "A saved railway and timetable (.json or .yaml).";
+const TUTORIALS_TITLE: &str = "Tutorials";
+const TUTORIALS_DESCRIPTION: &str =
+    "A few minutes each, best done in order. Every step waits until you have done it.";
+const UPLOAD_DESCRIPTION: &str = "A saved railway and timetable (.json or .yaml), or a RailOS .rly and .ttb. Pick any images a .rly uses along with it.";
 const REPLACES: &str =
     "Loading something new replaces the work you can resume. You will be asked first.";
 
 /// The player's own two files, as far as they have been picked.
 #[derive(Default)]
 pub(super) struct Upload {
-    railway: Option<(PathBuf, String)>,
+    railway: Option<(Vec<PathBuf>, String)>,
     timetable: Option<(PathBuf, String)>,
     reading: Option<Task<()>>,
 }
@@ -85,25 +95,69 @@ impl Welcome {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            // why: a RailOS .rly railway can be picked together with its background pictures.
+            multiple: matches!(kind, Kind::Railway),
             prompt: None,
         });
         self.upload.reading = Some(cx.spawn(async move |this, cx| {
-            let path = match paths.await {
-                Ok(Ok(Some(mut paths))) => paths.pop().map(Ok),
+            let picked = match paths.await {
+                Ok(Ok(Some(paths))) if !paths.is_empty() => Some(Ok(paths)),
                 Ok(Err(error)) => Some(Err(error.to_string())),
-                Ok(Ok(None)) | Err(_) => None,
+                Ok(Ok(Some(_))) | Ok(Ok(None)) | Err(_) => None,
             };
-            let Some(path) = path else { return };
-            let read = match path {
-                Ok(path) => {
+            let Some(picked) = picked else { return };
+            let read = match picked {
+                Ok(mut paths) => {
                     cx.background_spawn(async move {
                         match kind {
-                            Kind::Railway => open_railway(&path).map(|file| file.name),
-                            Kind::Timetable => open_timetable(&path).map(|file| file.name),
+                            Kind::Railway => {
+                                let railos = paths
+                                    .iter()
+                                    .any(|path| is_railos_path(path) || is_railos_image_path(path));
+                                if railos || paths.len() > 1 {
+                                    let files = read_railos_source_files(&paths)?;
+                                    let imported = convert_railos_files(&files)?;
+                                    let railway = imported.railway.ok_or_else(|| {
+                                        "Pick a railway file (.json, .yaml, or .rly).".to_owned()
+                                    })?;
+                                    let image_count = paths
+                                        .iter()
+                                        .filter(|path| is_railos_image_path(path))
+                                        .count();
+                                    let label = match image_count {
+                                        0 => railway.name,
+                                        1 => format!("{} (+1 image)", railway.name),
+                                        count => format!("{} (+{count} images)", railway.name),
+                                    };
+                                    Ok((paths, label))
+                                } else {
+                                    let Some(path) = paths.pop() else {
+                                        return Err("Pick a railway file.".to_owned());
+                                    };
+                                    let file =
+                                        open_railway(&path).map_err(|error| error.to_string())?;
+                                    Ok((vec![path], file.name))
+                                }
+                            }
+                            Kind::Timetable => {
+                                let Some(path) = paths.pop() else {
+                                    return Err("Pick a timetable file.".to_owned());
+                                };
+                                if is_railos_path(&path) {
+                                    let files =
+                                        read_railos_source_files(std::slice::from_ref(&path))?;
+                                    let imported = convert_railos_files(&files)?;
+                                    let timetable = imported.timetable.ok_or_else(|| {
+                                        "Pick a timetable file (.json, .yaml, or .ttb).".to_owned()
+                                    })?;
+                                    Ok((vec![path], timetable.name))
+                                } else {
+                                    let file =
+                                        open_timetable(&path).map_err(|error| error.to_string())?;
+                                    Ok((vec![path], file.name))
+                                }
+                            }
                         }
-                        .map(|name| (path, name))
-                        .map_err(|error| error.to_string())
                     })
                     .await
                 }
@@ -112,9 +166,13 @@ impl Welcome {
             // why: this fails only once the window has gone.
             let _ = this.update(cx, |this, cx| {
                 match read {
-                    Ok(picked) => match kind {
-                        Kind::Railway => this.upload.railway = Some(picked),
-                        Kind::Timetable => this.upload.timetable = Some(picked),
+                    Ok((paths, label)) => match kind {
+                        Kind::Railway => this.upload.railway = Some((paths, label)),
+                        Kind::Timetable => {
+                            if let Some(path) = paths.into_iter().next() {
+                                this.upload.timetable = Some((path, label));
+                            }
+                        }
                     },
                     Err(error) => {
                         this.app
@@ -127,12 +185,14 @@ impl Welcome {
     }
 
     fn operate_uploaded(&mut self, cx: &mut Context<Self>) {
-        let (Some((railway, _)), Some((timetable, _))) =
+        let (Some((railway_paths, _)), Some((timetable, _))) =
             (&self.upload.railway, &self.upload.timetable)
         else {
             return;
         };
-        let source = Source::Files(vec![railway.clone(), timetable.clone()]);
+        let mut files = railway_paths.clone();
+        files.push(timetable.clone());
+        let source = Source::Files(files);
         self.clear_problem(cx);
         self.app.update(cx, |app, cx| app.open(source, cx));
     }
@@ -307,7 +367,10 @@ impl Welcome {
             "upload-railway",
             Kind::Railway,
             Lucide::Route,
-            name(&self.upload.railway, "Railway\u{2026}"),
+            self.upload
+                .railway
+                .as_ref()
+                .map_or_else(|| "Railway\u{2026}".to_owned(), |(_, name)| name.clone()),
         );
         let timetable = button(
             "upload-timetable",
@@ -421,17 +484,33 @@ impl Welcome {
             .children(scenarios)
             .child(upload)
             .child(
-                div().flex().child(
-                    Button::new("home-saves")
-                        .outline()
-                        .small()
-                        .icon(Lucide::Archive)
-                        .label("Saves\u{2026}")
-                        .disabled(!booted)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.app.update(cx, |app, cx| app.set_saves_open(true, cx));
-                        })),
-                ),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Button::new("home-saves")
+                            .outline()
+                            .small()
+                            .icon(Lucide::Archive)
+                            .label("Saves\u{2026}")
+                            .disabled(!booted)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.app.update(cx, |app, cx| app.set_saves_open(true, cx));
+                            })),
+                    )
+                    .child(
+                        Button::new("home-tutorials")
+                            .outline()
+                            .small()
+                            .icon(Lucide::GraduationCap)
+                            .label("Tutorials")
+                            .disabled(!booted)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.tutorials_open = true;
+                                cx.notify();
+                            })),
+                    ),
             )
             .children(
                 offer
@@ -457,6 +536,110 @@ impl Welcome {
                     .child(Spinner::new().small())
                     .child("Getting the editor ready\u{2026}")
             }))
+            .test_support();
+        backdrop("welcome-backdrop", card)
+    }
+
+    pub(super) fn tutorials_screen(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let booted = self.booted(cx);
+        let header = div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap_2()
+                    .child(
+                        Button::new("tutorials-back")
+                            .ghost()
+                            .xsmall()
+                            .icon(Lucide::ArrowLeft)
+                            .tooltip("Back")
+                            .accessibility_label("Back")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.tutorials_open = false;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .id("tutorials-title")
+                                    .aria_label(TUTORIALS_TITLE)
+                                    .text_base()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(TUTORIALS_TITLE)
+                                    .test_support(),
+                            )
+                            .child(div().text_color(muted).child(TUTORIALS_DESCRIPTION)),
+                    ),
+            )
+            .child(
+                Button::new("home-close")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Close)
+                    .disabled(!booted)
+                    .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
+            );
+        let lessons: Vec<Div> = LessonId::ALL
+            .into_iter()
+            .enumerate()
+            .map(|(index, lesson)| {
+                let button_id = SharedString::from(format!("tutorial-start-{index}"));
+                let label = format!("{}. {}", index + 1, lesson.title());
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .p_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(label))
+                            .child(div().text_color(muted).child(lesson.description())),
+                    )
+                    .child(
+                        Button::new(button_id)
+                            .primary()
+                            .small()
+                            .label("Start")
+                            .disabled(!booted)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.tutorials_open = false;
+                                this.clear_problem(cx);
+                                this.app
+                                    .update(cx, |app, cx| app.start_tutorial(lesson, cx));
+                            })),
+                    )
+            })
+            .collect();
+        let card = card(672., cx)
+            .id("tutorials-screen")
+            .aria_label(TUTORIALS_TITLE)
+            .child(header)
+            .child(
+                div()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(div().flex().flex_col().gap_2().children(lessons)),
+            )
             .test_support();
         backdrop("welcome-backdrop", card)
     }

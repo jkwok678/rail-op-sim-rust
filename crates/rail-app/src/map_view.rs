@@ -18,7 +18,7 @@ use smallvec::smallvec;
 use crate::{
     art::{ArtId, ArtLibrary, Palette, Rgb, signal_track_lie},
     cache::Cache,
-    camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, WorldRect, ZOOM_STEP, vec2},
+    camera::{CELL_SIZE, Camera, CellRange, DeviceRect, Scroll, Vec2, WorldRect, ZOOM_STEP, vec2},
     fonts, headcode,
     scene::{MapScene, SceneCell},
 };
@@ -102,6 +102,7 @@ enum Framing {
     /// The railway's home view, if it has one.
     Home,
     Whole,
+    Cells(CellRange),
 }
 
 pub struct MapView {
@@ -229,6 +230,21 @@ impl MapView {
         cx.notify();
     }
 
+    /// Frames the given cells inside the viewport (deferring until layout if bounds are empty).
+    pub fn frame_cells(&mut self, cells: &[Cell], cx: &mut Context<Self>) {
+        let Some(range) = CellRange::containing(cells.iter().map(|cell| (cell.gx, cell.gy))) else {
+            return;
+        };
+        let viewport = self.viewport();
+        if viewport.x > 0.0 && viewport.y > 0.0 {
+            self.framing = None;
+            self.camera.frame(WorldRect::around(range), viewport);
+        } else {
+            self.framing = Some(Framing::Cells(range));
+        }
+        cx.notify();
+    }
+
     pub fn zoom_in(&mut self, cx: &mut Context<Self>) {
         self.zoom_by_step(ZOOM_STEP, cx);
     }
@@ -290,17 +306,21 @@ impl MapView {
         let viewport_middle = vec2(size.x / 2.0, size.y / 2.0);
         if let Some(framing) = self.framing.take() {
             let viewport = self.viewport();
-            match self.scene.home.filter(|_| framing == Framing::Home) {
-                Some(home) => self.camera.frame(
-                    WorldRect {
-                        left: home.left * CELL_SIZE,
-                        top: -home.top * CELL_SIZE,
-                        right: home.right * CELL_SIZE,
-                        bottom: -home.bottom * CELL_SIZE,
-                    },
-                    viewport,
-                ),
-                None => self.camera.fit(self.scene.bounds(), viewport),
+            match framing {
+                Framing::Cells(range) => self.camera.frame(WorldRect::around(range), viewport),
+                Framing::Home => match self.scene.home {
+                    Some(home) => self.camera.frame(
+                        WorldRect {
+                            left: home.left * CELL_SIZE,
+                            top: -home.top * CELL_SIZE,
+                            right: home.right * CELL_SIZE,
+                            bottom: -home.bottom * CELL_SIZE,
+                        },
+                        viewport,
+                    ),
+                    None => self.camera.fit(self.scene.bounds(), viewport),
+                },
+                Framing::Whole => self.camera.fit(self.scene.bounds(), viewport),
             }
         }
         if let Some(cell) = self.centre_next.take() {
