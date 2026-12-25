@@ -2,14 +2,14 @@
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, IconName, Sizable as _,
+        ActiveTheme as _, Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         slider::Slider,
     },
     prelude::*,
     *,
 };
-use rail_session::shortcuts::ShortcutId;
+use rail_session::{saves::AppMode, shortcuts::ShortcutId};
 
 use super::Shell;
 use crate::commands::{Command, Pan};
@@ -40,13 +40,21 @@ fn run_button(id: &'static str, command: Command, cx: &mut Context<Shell>) -> Bu
         .on_click(cx.listener(move |shell, _, window, cx| shell.run(command, window, cx)))
 }
 
-pub(super) fn open_bar(cx: &mut Context<Shell>) -> Div {
+/// why: loading would swap the map under the running session, so it is dead while operating.
+pub(super) fn open_bar(mode: AppMode, cx: &mut Context<Shell>) -> Div {
+    let operating = mode == AppMode::Operate;
+    let tooltip = if operating {
+        "Load \u{2014} leave operate mode to load a railway or timetable".to_owned()
+    } else {
+        Command::Key(ShortcutId::Load).tooltip()
+    };
     let open = Button::new("open")
         .ghost()
         .small()
         .icon(IconName::FolderOpen)
         .label("Open\u{2026}")
-        .tooltip(Command::Key(ShortcutId::Load).tooltip())
+        .tooltip(tooltip)
+        .disabled(operating)
         .on_click(cx.listener(|shell, _, _, cx| shell.choose_files(cx)));
     card(cx).left_4().top_4().child(open)
 }

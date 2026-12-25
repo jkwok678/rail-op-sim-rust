@@ -1,17 +1,20 @@
-//! The window: the map and what is around it, the open documents and the session.
+//! The window: the map and what is around it, the open documents, the mode and the session.
 
+mod flow;
+mod mode_switcher;
 mod model;
 mod replace_dialog;
 mod shortcuts_dialog;
 mod toolbar;
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{
     component::{
-        ActiveTheme as _, Sizable as _,
+        ActiveTheme as _, Sizable as _, WindowExt as _,
         alert::Alert,
-        button::Button,
+        button::{Button, ButtonVariants as _},
+        input,
         slider::{SliderEvent, SliderState},
     },
     prelude::*,
@@ -19,13 +22,17 @@ use gpui_kit::{
 };
 use rail_core::{
     map::{RailMap, connectivity::ConnectivityReport},
-    timetable::{Cell, SimTime, Timetable},
+    timetable::{Cell, SimTime},
+};
+use rail_editor::{
+    Editor,
+    tools::{Tool, direction::DirectionMode},
 };
 use rail_session::{
-    documents::{OperateBlocked, RailwayFile, SCENARIOS, TimetableFile, check_operate},
+    documents::{OperateBlocked, SCENARIOS},
     file_stamp::FileTime,
     messages::SessionSource,
-    saves::{OpenedSave, session_lost_message},
+    saves::AppMode,
     session::{Effect, SessionStatus},
     shortcuts::{EscapeAction, EscapeContext, ShortcutId, ShortcutState, resolve_escape},
 };
@@ -35,9 +42,10 @@ use rail_sim::{
     types::{RouteKind, RunState},
 };
 
-pub use model::{AppEvent, AppModel};
+pub use model::{AppEvent, AppModel, NEW_RAILWAY_NAME, Operated, RailwayDocument};
 pub use toolbar::PAN_BUTTON_STEP;
 
+use self::flow::{Opened, Question};
 use crate::{
     art::ArtLibrary,
     camera::{MAX_ZOOM, MIN_ZOOM, vec2},
@@ -46,8 +54,10 @@ use crate::{
     map_view::{MapEvent, MapView},
     menus,
     operate::{self, Operation},
-    panels::{dialogs::Dialogs, operate_panel::OperatePanel, overlays, welcome::Welcome},
-    railway::{self, LoadedRailway, OpenError, Source},
+    panels::{
+        builder::Builder, dialogs::Dialogs, operate_panel::OperatePanel, overlays, welcome::Welcome,
+    },
+    railway::Source,
     saving::Saver,
     scene::MapScene,
     settings::{Settings, ThemeChoice},
@@ -78,76 +88,40 @@ struct Operating {
 pub struct Shell {
     app: Entity<AppModel>,
     map: Entity<MapView>,
-    art: Arc<ArtLibrary>,
     focus: FocusHandle,
     welcome: Entity<Welcome>,
+    builder: Entity<Builder>,
     saver: Option<Entity<Saver>>,
     /// What waits for the autosave to have been read before it is shown.
     held: Option<Opened>,
     /// What waits for the player to agree to lose their work.
-    question: Option<(replace_dialog::Prompt, Opened)>,
+    question: Option<Question>,
     operating: Option<Operating>,
-    /// Why what is open cannot be operated.
-    blocked: Option<OperateBlocked>,
+    /// Operating was asked for and refused, and the screen says why.
+    blocked_notice: bool,
+    /// What [`Shell::gate`] last found, and what it found it from.
+    gate: Option<(u64, usize, Option<OperateBlocked>)>,
+    /// The steps the menu bar was last told undo and redo would take.
+    menu_steps: (Option<String>, Option<String>),
+    /// Goes up whenever other documents are opened.
+    opened: u64,
     panel_hidden: bool,
     shown_problem: Option<Cell>,
     slider: Entity<SliderState>,
     zoom_shown: f64,
-    /// The settings the map and the menu bar were last told of.
+    /// The settings the map, the editor and the menu bar were last told of.
     applied: Option<Settings>,
     /// why: a newer open replaces the task, which drops the older one.
     loading: Task<()>,
     choosing: Task<()>,
     saving: Task<()>,
+    /// Ends when the railway files asked for have been written.
+    writing: Task<()>,
     _subscriptions: Vec<Subscription>,
-}
-
-/// Whether opening something first asks about the work it replaces.
-enum Ask {
-    Replace {
-        title: String,
-        confirm: &'static str,
-    },
-    /// The last session is being taken up again, so nothing is replaced.
-    Restoring,
-}
-
-/// What a background load hands back.
-struct Opened {
-    ask: Ask,
-    /// What is opened had a session that cannot be resumed.
-    session_lost: bool,
-    railway: Option<LoadedRailway>,
-    timetable: Option<TimetableFile>,
-    blocked: Option<OperateBlocked>,
-    snapshot: Option<Arc<EngineSnapshot>>,
 }
 
 fn started(time: SimTime, run: RunState) -> Option<SimTime> {
     (run != RunState::Prestart).then_some(time)
-}
-
-fn asks(name: &str, operate: bool) -> Ask {
-    let (verb, confirm) = if operate {
-        ("Operate", "Replace and operate")
-    } else {
-        ("Open", "Replace and open")
-    };
-    Ask::Replace {
-        title: format!("{verb} {name}?"),
-        confirm,
-    }
-}
-
-fn blocked_by(
-    railway: Option<&Arc<RailMap>>,
-    timetable: Option<&TimetableFile>,
-) -> Option<OperateBlocked> {
-    match (railway, timetable) {
-        (None, _) => Some(OperateBlocked::NoRailway),
-        (Some(_), None) => Some(OperateBlocked::NoTimetable),
-        (Some(map), Some(file)) => check_operate(map, &file.timetable).err(),
-    }
 }
 
 impl Shell {
@@ -159,9 +133,19 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let app = cx.new(|_| AppModel::default());
-        let map = cx.new(|_| MapView::new(scene, art.clone()));
+        let app = cx.new(AppModel::new);
+        let editor = app.read(cx).editor().clone();
+        // why: a picture handed in stands until the railway first changes.
+        let picture = (!scene.cells.is_empty() || !scene.labels.is_empty()).then(|| scene.clone());
+        let map = cx.new(|_| MapView::new(scene, art));
+        map.update(cx, |map, cx| {
+            map.edit(editor.clone(), cx);
+            if let Some(picture) = picture {
+                map.set_scene(picture, cx);
+            }
+        });
         let welcome = cx.new(|cx| Welcome::new(app.clone(), window, cx));
+        let builder = cx.new(|cx| Builder::new(app.clone(), map.clone(), window, cx));
         let slider = cx.new(|_| {
             SliderState::new()
                 .min(MIN_ZOOM as f32)
@@ -174,6 +158,7 @@ impl Shell {
                 this.apply_settings(window, cx);
                 cx.notify();
             }),
+            cx.observe(&editor, |this, _, cx| this.editor_changed(cx)),
             cx.subscribe(&map, |this, _, event, cx| {
                 if let (MapEvent::Clicked(click, _), Some(operating)) = (event, &this.operating) {
                     operate::click(&operating.operation.session, click, cx);
@@ -203,14 +188,17 @@ impl Shell {
         let mut shell = Self {
             app,
             map,
-            art,
             focus,
             welcome,
+            builder,
             saver: None,
             held: None,
             question: None,
             operating: None,
-            blocked: None,
+            blocked_notice: false,
+            gate: None,
+            menu_steps: (None, None),
+            opened: 0,
             panel_hidden: false,
             shown_problem: None,
             slider,
@@ -219,6 +207,7 @@ impl Shell {
             loading: Task::ready(()),
             choosing: Task::ready(()),
             saving: Task::ready(()),
+            writing: Task::ready(()),
             _subscriptions: subscriptions,
         };
         shell.apply_settings(window, cx);
@@ -257,220 +246,65 @@ impl Shell {
     }
 
     /// Why what is open cannot be operated.
-    pub fn blocked(&self) -> Option<OperateBlocked> {
-        self.blocked
-    }
-
-    pub(crate) fn track_state<'a>(
-        &self,
-        app: &'a AppModel,
-    ) -> Option<(&'a RailMap, &'a ConnectivityReport)> {
-        app.railway
-            .as_ref()
-            .map(|(file, report)| (file.map.as_ref(), report.as_ref()))
-    }
-
-    /// Loads off the main thread and shows what was opened. If it cannot be
-    /// loaded, what is open stays and the reason is shown.
-    pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
-        let art = self.art.clone();
+    pub fn blocked(&self, cx: &App) -> Option<OperateBlocked> {
         let app = self.app.read(cx);
-        let held_map = app.railway().map(|file| Arc::clone(&file.map));
-        let held_timetable = app.timetable().cloned();
-        self.load(window, cx, move || {
-            let loaded = railway::load(&source, &art)?;
-            let map = loaded
-                .railway
-                .as_ref()
-                .map(|railway| &railway.file.map)
-                .or(held_map.as_ref());
-            let timetable = loaded.timetable.as_ref().or(held_timetable.as_ref());
-            let blocked = blocked_by(map, timetable);
-            let file = loaded.railway.as_ref().map(|railway| &railway.file.name);
-            let operate = loaded.timetable.is_some()
-                && (file.is_some() || matches!(source, Source::Scenario { .. }));
-            let name = file
-                .or(loaded.timetable.as_ref().map(|file| &file.name))
-                .map_or("", String::as_str);
-            Ok(Opened {
-                ask: asks(name, operate),
-                session_lost: false,
-                railway: loaded.railway,
-                timetable: loaded.timetable,
-                blocked,
-                snapshot: None,
-            })
-        });
+        flow::blocked_by(app.editor().read(cx), app.timetable())
     }
 
-    /// Takes up a save, resuming its session if it has one.
-    fn resume(&mut self, save: OpenedSave, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
-        let art = self.art.clone();
-        self.load(window, cx, move || {
-            // why: the player of a named save has been told already, before it was opened.
-            let restoring = matches!(ask, Ask::Restoring);
-            let file = RailwayFile {
-                name: save.documents.name.clone(),
-                data: save.documents.railway,
-                map: save.map,
-                format: save.documents.save_format,
-            };
-            let timetable = TimetableFile {
-                name: save.documents.name,
-                timetable: save.documents.timetable,
-                format: save.documents.save_format,
-            };
-            let blocked = blocked_by(Some(&file.map), Some(&timetable));
-            let lost = save.stored_session && (save.operate.is_none() || blocked.is_some());
-            Ok(Opened {
-                ask,
-                session_lost: restoring && lost,
-                railway: Some(railway::lay_out(file, &art)?),
-                timetable: Some(timetable),
-                blocked,
-                snapshot: save.operate,
-            })
-        });
-    }
-
-    fn resume_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let offer = self
-            .saver
-            .as_ref()
-            .and_then(|saver| saver.read(cx).offer(cx));
-        if let Some(offer) = offer {
-            self.resume(offer.as_ref().clone(), Ask::Restoring, window, cx);
-        }
-    }
-
-    /// The work that showing `opened` would lose, or nothing if it is not worth asking about.
-    fn at_stake(&self, opened: &Opened, cx: &App) -> Vec<(&'static str, String)> {
-        let offer = self
-            .saver
-            .as_ref()
-            .and_then(|saver| saver.read(cx).boot_offer());
+    /// [`Shell::blocked`], worked out again only when the documents change.
+    fn gate(&mut self, cx: &App) -> Option<OperateBlocked> {
         let app = self.app.read(cx);
-        let session = app
-            .session()
-            .and_then(|session| session.read(cx).view.as_ref())
-            .and_then(|view| started(view.time, view.run));
-        // why: a saved session still on offer to resume is lost just as a live one is.
-        if offer.is_none() && session.is_none() {
-            return Vec::new();
-        }
-        let time = session.or_else(|| {
-            let snapshot = offer?.operate.as_ref()?;
-            started(snapshot.state.time, snapshot.state.run)
-        });
-        let map: Option<&RailMap> = offer
-            .map(|offer| offer.map.as_ref())
-            .or_else(|| app.railway().map(|file| file.map.as_ref()));
-        let timetable: Option<&Timetable> = offer
-            .map(|offer| offer.documents.timetable.as_ref())
-            .or_else(|| app.timetable().map(|file| file.timetable.as_ref()));
-        replace_dialog::at_stake(
-            map.filter(|_| opened.railway.is_some()),
-            timetable.filter(|_| opened.timetable.is_some()),
-            time,
-        )
-    }
-
-    fn keep_work(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.question = None;
-        self.app.update(cx, |app, cx| {
-            app.set_asking(false, cx);
-            // why: a file given at the start may have been turned down, and the way back is from there.
-            if app.railway().is_none() && !app.saves_open() {
-                app.set_home_open(true, cx);
+        let revision = app.editor().read(cx).revision();
+        let timetable = app
+            .timetable()
+            .map_or(0, |file| Arc::as_ptr(&file.timetable).addr());
+        match self.gate {
+            Some((at, of, blocked)) if (at, of) == (revision, timetable) => blocked,
+            _ => {
+                let blocked = self.blocked(cx);
+                self.gate = Some((revision, timetable, blocked));
+                blocked
             }
-        });
-        self.focus.focus(window, cx);
-    }
-
-    fn replace_work(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((_, opened)) = self.question.take() {
-            self.app.update(cx, |app, cx| app.set_asking(false, cx));
-            self.apply(opened, window, cx);
-            self.focus.focus(window, cx);
         }
     }
 
-    fn load(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        load: impl FnOnce() -> Result<Opened, OpenError> + Send + 'static,
-    ) {
-        self.loading = cx.spawn_in(window, async move |this, cx| {
-            let loaded = cx.background_spawn(async move { load() }).await;
-            // why: this fails only once the window has gone, when there is nothing to show.
-            let _ = this.update_in(cx, |this, window, cx| match loaded {
-                Ok(opened) => this.show(opened, window, cx),
-                Err(error) => this.set_problem(Some(error.to_string().into()), cx),
-            });
+    pub(crate) fn track_state<'a>(&self, cx: &'a App) -> (&'a RailMap, &'a ConnectivityReport) {
+        let editor = self.app.read(cx).editor().read(cx);
+        (editor.map(), editor.report())
+    }
+
+    fn editor(&self, cx: &App) -> Entity<Editor> {
+        self.app.read(cx).editor().clone()
+    }
+
+    /// Changes the editor and tells whoever shows it.
+    fn edit(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Editor)) {
+        self.editor(cx).update(cx, |editor, cx| {
+            edit(editor);
+            cx.notify();
         });
     }
 
-    /// Shows what was loaded, once the player agrees to what that replaces.
-    fn show(&mut self, opened: Opened, window: &mut Window, cx: &mut Context<Self>) {
-        // why: before the autosave is read there is no telling what would be lost.
+    fn editor_changed(&mut self, cx: &mut Context<Self>) {
+        let editor = self.editor(cx);
+        let editor = editor.read(cx);
+        let steps = (editor.history().undo_label(), editor.history().redo_label());
+        if steps != (self.menu_steps.0.as_deref(), self.menu_steps.1.as_deref()) {
+            self.menu_steps = (steps.0.map(str::to_owned), steps.1.map(str::to_owned));
+            self.set_menus(cx);
+        }
+        // why: the toolbar switches the arrows on the editor, and the switch is remembered too.
+        let shown = self.editor(cx).read(cx).show_directions;
         if self
-            .saver
-            .as_ref()
-            .is_some_and(|saver| !saver.read(cx).booted())
+            .applied
+            .is_some_and(|applied| applied.show_directions != shown)
         {
-            self.held = Some(opened);
-            return;
-        }
-        if let Ask::Replace { title, confirm } = &opened.ask {
-            let lost = self.at_stake(&opened, cx);
-            if !lost.is_empty() {
-                let prompt = replace_dialog::Prompt {
-                    title: title.clone(),
-                    confirm,
-                    lost,
-                };
-                self.question = Some((prompt, opened));
-                self.app.update(cx, |app, cx| app.set_asking(true, cx));
-                cx.notify();
-                return;
-            }
-        }
-        self.apply(opened, window, cx);
-    }
-
-    fn apply(&mut self, opened: Opened, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(saver) = &self.saver {
-            saver.update(cx, |saver, cx| match opened.ask {
-                Ask::Restoring => saver.take_offer(cx),
-                Ask::Replace { .. } => saver.forget_offer(cx),
+            self.app.update(cx, |app, cx| {
+                app.change_settings(|settings| settings.show_directions = shown, cx);
             });
         }
-        let lost = opened.session_lost.then(|| {
-            let name = opened.timetable.as_ref().map_or("", |file| &file.name);
-            SharedString::from(session_lost_message(name))
-        });
-        self.end_session(cx);
-        if let Some(railway) = opened.railway {
-            window.set_window_title(&format!("{} \u{2014} {APP_NAME}", railway.file.name));
-            self.map
-                .update(cx, |map, cx| map.set_scene(Arc::new(railway.scene), cx));
-            self.shown_problem = None;
-            self.app.update(cx, |app, _| {
-                app.railway = Some((railway.file, Rc::new(railway.report)));
-            });
-        }
-        self.blocked = opened.blocked;
-        self.app.update(cx, |app, cx| {
-            if let Some(timetable) = opened.timetable {
-                app.timetable = Some(timetable);
-            }
-            app.set_problem(lost, cx);
-            app.set_home_open(false, cx);
-            app.set_saves_open(false, cx);
-        });
-        if self.blocked.is_none() {
-            self.start_session(opened.snapshot, window, cx);
+        if self.blocked_notice && self.gate(cx).is_none() {
+            self.blocked_notice = false;
         }
         cx.notify();
     }
@@ -482,11 +316,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let app = self.app.read(cx);
-        let (Some(railway), Some(timetable)) = (app.railway(), app.timetable()) else {
+        let Some(timetable) = app.timetable() else {
             return;
         };
+        let map = Arc::clone(app.editor().read(cx).map());
         let source = SessionSource {
-            map: Arc::clone(&railway.map),
+            map: Arc::clone(&map),
             timetable: Arc::clone(&timetable.timetable),
             snapshot,
         };
@@ -500,8 +335,10 @@ impl Shell {
             cx,
         );
         let session = operation.session.clone();
-        self.app
-            .update(cx, |app, _| app.session = Some(session.clone()));
+        self.app.update(cx, |app, _| {
+            app.session = Some(session.clone());
+            app.operated = Some(Operated { map });
+        });
         let (map, app) = (self.map.clone(), self.app.clone());
         macro_rules! panel {
             ($panel:ty) => {
@@ -535,6 +372,7 @@ impl Shell {
         }
         self.app.update(cx, |app, cx| {
             app.session = None;
+            app.operated = None;
             cx.notify();
         });
         self.map.update(cx, |map, cx| {
@@ -577,13 +415,7 @@ impl Shell {
         match event {
             AppEvent::ChooseFiles => self.choose(window, cx),
             AppEvent::Open(source) => self.open(source.clone(), window, cx),
-            AppEvent::Resume(save) => {
-                let ask = Ask::Replace {
-                    title: format!("Open \u{201c}{}\u{201d}?", save.record.name),
-                    confirm: "Replace and open",
-                };
-                self.resume(save.as_ref().clone(), ask, window, cx);
-            }
+            AppEvent::Resume(save) => self.resume_named(save.as_ref().clone(), window, cx),
             AppEvent::ResumeLast => self.resume_last(window, cx),
             AppEvent::CloseHome => {
                 // why: closing without a choice resumes, so the autosave is never dropped by a stray Escape.
@@ -599,6 +431,9 @@ impl Shell {
                 }
             }
             AppEvent::SnapshotReady(_) => {}
+            AppEvent::SetMode(mode) => self.request_mode(*mode, window, cx),
+            AppEvent::NewRailway => self.new_railway(window, cx),
+            AppEvent::SaveRailway { choose } => self.save_railway(*choose, window, cx),
         }
     }
 
@@ -640,6 +475,18 @@ impl Shell {
         });
     }
 
+    fn set_menus(&self, cx: &mut Context<Self>) {
+        let settings = *self.app.read(cx).settings();
+        menus::set(
+            &menus::MenuState {
+                settings,
+                undo: self.menu_steps.0.as_deref(),
+                redo: self.menu_steps.1.as_deref(),
+            },
+            cx,
+        );
+    }
+
     fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = *self.app.read(cx).settings();
         let before = self.applied.replace(settings);
@@ -653,14 +500,23 @@ impl Shell {
         self.map.update(cx, |map, cx| {
             map.show_long_refs(settings.show_long_service_refs, cx);
             map.set_signals_on_right(settings.signals_on_right, cx);
+            map.set_grid(settings.show_grid, cx);
+            map.set_heatmap_red_high(settings.heatmap_red_high, cx);
         });
-        menus::set(&settings, cx);
+        if self.editor(cx).read(cx).show_directions != settings.show_directions {
+            self.edit(cx, |editor| {
+                editor.show_directions = settings.show_directions;
+            });
+        }
+        self.set_menus(cx);
     }
 
     fn shortcut_state(&self, cx: &App) -> ShortcutState {
         let app = self.app.read(cx);
         let session = app.session().map(|session| session.read(cx));
+        let editor = app.editor().read(cx);
         ShortcutState {
+            mode: app.mode(),
             session_open: session.is_some(),
             can_call_on: session
                 .and_then(|session| session.view.as_ref())
@@ -668,7 +524,33 @@ impl Shell {
             operate_dialog_open: session.is_some_and(|session| session.operate_dialog_open()),
             documents_locked: app.home_open() || app.saves_open() || app.asking(),
             shortcuts_open: app.shortcuts_open(),
+            direction_tool: editor.tool() == Tool::Direction,
+            element_selected: editor.selected_element.is_some(),
+            area_selected: editor.selected_area.is_some(),
+            piece_held: editor.held.is_some(),
+            can_undo: editor.history().undo_label().is_some(),
+            can_redo: editor.history().redo_label().is_some(),
+            railway_connected: editor.report().connected,
+            edit_dialog_open: editor.label.pending.is_some() || editor.label.pending_name.is_some(),
         }
+    }
+
+    /// why: a menu can be clicked while a field has the focus, which then keeps its own editing.
+    fn leave_to_field(command: Command, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let action: Box<dyn Action> = match command {
+            Command::Key(ShortcutId::Undo) => Box::new(input::Undo),
+            Command::Key(ShortcutId::Redo) => Box::new(input::Redo),
+            Command::Key(ShortcutId::Cut) => Box::new(input::Cut),
+            Command::Key(ShortcutId::Copy) => Box::new(input::Copy),
+            Command::Key(ShortcutId::Paste) => Box::new(input::Paste),
+            Command::Key(ShortcutId::DeleteElement) => Box::new(input::Delete),
+            _ => return false,
+        };
+        if window.focused_input(cx).is_none() {
+            return false;
+        }
+        window.dispatch_action(action, cx);
+        true
     }
 
     /// Does what a key, a menu item or a button asked, unless it is not to be had just now.
@@ -681,17 +563,24 @@ impl Shell {
                 | Command::Minimize
                 | Command::ZoomWindow
         );
-        if (self.question.is_some() && !answers) || !command.is_live(&self.shortcut_state(cx)) {
+        if Self::leave_to_field(command, window, cx)
+            || (self.question.is_some() && !answers)
+            || !command.is_live(&self.shortcut_state(cx))
+        {
             return;
         }
         match command {
             Command::Key(id) => self.run_key(id, window, cx),
+            Command::Tool(tool) => self.edit(cx, |editor| editor.set_tool(tool)),
             Command::Toggle(toggle) => self.app.update(cx, |app, cx| {
                 app.change_settings(|settings| settings.flip(toggle), cx);
             }),
             Command::Theme(choice) => self.app.update(cx, |app, cx| {
                 app.change_settings(|settings| settings.theme = choice, cx);
             }),
+            Command::NewRailway => self.new_railway(window, cx),
+            Command::SaveRailwayAs => self.save_railway(true, window, cx),
+            Command::Saves => self.app.update(cx, |app, cx| app.set_saves_open(true, cx)),
             Command::Scenario(at) => {
                 if let Some(scenario) = SCENARIOS.get(at) {
                     let source = Source::Scenario {
@@ -717,7 +606,9 @@ impl Shell {
         match id {
             ShortcutId::ToggleTrackInfo
             | ShortcutId::ToggleTrainInfo
-            | ShortcutId::ToggleTrainTimetable => {
+            | ShortcutId::ToggleTrainTimetable
+            | ShortcutId::ToggleGrid
+            | ShortcutId::ToggleDirections => {
                 // why: bound as the switches, which is how they come here.
                 if let Some(toggle) = crate::settings::Toggle::ALL
                     .into_iter()
@@ -757,14 +648,45 @@ impl Shell {
             ShortcutId::ZoomOut => self.map.update(cx, MapView::zoom_out),
             ShortcutId::FitToView => self.map.update(cx, MapView::fit_to_view),
             ShortcutId::GoHome => self.map.update(cx, MapView::go_home),
-            ShortcutId::Save => self.app.update(cx, |app, cx| app.set_saves_open(true, cx)),
+            ShortcutId::ToolSelect => self.edit(cx, |editor| editor.set_tool(Tool::Select)),
+            ShortcutId::ToolAdd => self.edit(cx, |editor| editor.set_tool(Tool::Add)),
+            ShortcutId::ToolText => self.edit(cx, |editor| editor.set_tool(Tool::Text)),
+            ShortcutId::ToolLink => self.edit(cx, |editor| editor.set_tool(Tool::Link)),
+            ShortcutId::ToolSection => self.edit(cx, |editor| editor.set_tool(Tool::Section)),
+            ShortcutId::ToolDirection => self.edit(cx, |editor| editor.set_tool(Tool::Direction)),
+            ShortcutId::ToggleEraseMode => self.edit(cx, |editor| {
+                editor.direction.mode = match editor.direction.mode {
+                    DirectionMode::Set => DirectionMode::Erase,
+                    DirectionMode::Erase => DirectionMode::Set,
+                };
+            }),
+            ShortcutId::ToggleLinkHighlights => self.edit(cx, |editor| {
+                editor.show_link_highlights = !editor.show_link_highlights;
+            }),
+            ShortcutId::ModeRailway => self.request_mode(AppMode::Railway, window, cx),
+            ShortcutId::ModeOperate => self.request_mode(AppMode::Operate, window, cx),
+            ShortcutId::SetHome => {
+                if let Some(home) = self.map.read(cx).visible_home() {
+                    self.edit(cx, |editor| editor.set_home(home));
+                }
+            }
+            ShortcutId::Undo => self.edit(cx, Editor::undo),
+            ShortcutId::Redo => self.edit(cx, Editor::redo),
+            ShortcutId::Cut => self.app.update(cx, AppModel::cut),
+            ShortcutId::Copy => self.app.update(cx, AppModel::copy),
+            ShortcutId::Paste => self.app.update(cx, AppModel::paste),
+            ShortcutId::DeleteElement | ShortcutId::DeleteElementBackspace => {
+                self.edit(cx, Editor::delete_selection);
+            }
+            ShortcutId::Save if self.app.read(cx).mode() == AppMode::Operate => {
+                self.app.update(cx, |app, cx| app.set_saves_open(true, cx));
+            }
+            ShortcutId::Save => self.save_railway(false, window, cx),
             ShortcutId::Load => self.choose_files(cx),
             ShortcutId::Help => self.app.update(cx, |app, cx| {
                 app.set_shortcuts_open(!app.shortcuts_open(), cx);
             }),
             ShortcutId::Escape => self.escape(window, cx),
-            // why: the map draws no grid, so the key is neither bound nor listed.
-            ShortcutId::ToggleGrid => {}
         }
     }
 
@@ -794,6 +716,12 @@ impl Shell {
         if app.saves_open() || app.home_open() {
             self.welcome
                 .update(cx, |welcome, cx| welcome.escape(window, cx));
+            return;
+        }
+        if app.mode() == AppMode::Railway {
+            self.edit(cx, |editor| {
+                editor.escape();
+            });
             return;
         }
         let Some(session) = app.session().map(|session| session.read(cx)) else {
@@ -866,26 +794,18 @@ impl Shell {
     }
 
     /// What is wrong or missing, one card to each.
-    fn notices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn notices(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let refused = if self.blocked_notice {
+            self.gate(cx)
+        } else {
+            None
+        };
         let app = self.app.read(cx);
         let problem = app.problem().cloned();
         let failure = app.session().and_then(|session| {
             let session = session.read(cx);
             (session.status == SessionStatus::Error).then(|| session.error.clone())
         });
-        let nothing_open = app.railway().is_none() && app.timetable().is_none();
-        let need = match self.blocked {
-            _ if app.session().is_some() => None,
-            _ if nothing_open => Some((
-                "Open a railway and a timetable to operate.".to_owned(),
-                "Open\u{2026}",
-            )),
-            Some(blocked @ OperateBlocked::NoRailway) => {
-                Some((blocked.notice(), "Open railway\u{2026}"))
-            }
-            Some(blocked) => Some((blocked.notice(), "Open timetable\u{2026}")),
-            None => None,
-        };
 
         let mut notices = Vec::new();
         if let Some(problem) = problem {
@@ -927,7 +847,16 @@ impl Shell {
                     .into_any_element(),
             );
         }
-        if let Some((text, action)) = need {
+        if let Some(blocked) = refused {
+            let text = blocked.notice();
+            let open = match blocked {
+                OperateBlocked::NoRailway => Some("Open railway\u{2026}"),
+                // why: it is the railway that needs work, which is on the screen.
+                OperateBlocked::Unfinished => None,
+                OperateBlocked::NoTimetable
+                | OperateBlocked::TooManyRuns(_)
+                | OperateBlocked::TimetableErrors => Some("Open timetable\u{2026}"),
+            };
             notices.push(
                 div()
                     .id("needed")
@@ -945,12 +874,23 @@ impl Shell {
                     .shadow_sm()
                     .text_xs()
                     .child(div().flex_1().child(text))
-                    .child(
+                    .children(open.map(|label| {
                         Button::new("open-needed")
                             .outline()
                             .xsmall()
-                            .label(action)
-                            .on_click(cx.listener(|this, _, _, cx| this.choose_files(cx))),
+                            .label(label)
+                            .on_click(cx.listener(|this, _, _, cx| this.choose_files(cx)))
+                    }))
+                    .child(
+                        Button::new("dismiss-needed")
+                            .link()
+                            .xsmall()
+                            .label("Dismiss")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.blocked_notice = false;
+                                this.focus.focus(window, cx);
+                                cx.notify();
+                            })),
                     )
                     .test_support()
                     .into_any_element(),
@@ -964,6 +904,8 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let narrow = side_panel::is_narrow(window);
         let notices = self.notices(cx);
+        let mode = self.app.read(cx).mode();
+        let blocked = (mode == AppMode::Railway).then(|| self.gate(cx)).flatten();
         let operating = self.operating.as_ref();
         let column = operating.map(|operating| operating.column.clone());
         let layer = operating.map(|operating| operating.layer.clone());
@@ -988,6 +930,7 @@ impl Render for Shell {
             .h_full()
             .overflow_hidden()
             .child(self.map.clone())
+            .child(mode_switcher::mode_switcher(mode, blocked, cx))
             .child(
                 div()
                     .absolute()
@@ -1010,13 +953,17 @@ impl Render for Shell {
                     ),
             )
             .children(layer.map(|layer| div().absolute().inset_0().child(layer)))
-            .child(toolbar::open_bar(cx))
+            .child(toolbar::open_bar(mode, cx))
             .child(toolbar::pan_pad(cx))
-            .child(toolbar::zoom_bar(self, cx));
+            .child(toolbar::zoom_bar(self, cx))
+            .children(
+                (mode == AppMode::Railway)
+                    .then(|| div().absolute().inset_0().child(self.builder.clone())),
+            );
         let question = self
             .question
             .as_ref()
-            .map(|(prompt, _)| replace_dialog::replace_dialog(prompt, cx));
+            .map(|question| replace_dialog::question_dialog(question, cx));
         let status = status_bar::status_bar(self, self.shown_problem, self.focus.clone(), cx);
         div()
             .size_full()

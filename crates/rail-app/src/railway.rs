@@ -1,17 +1,9 @@
 //! Opening files and scenarios as something to draw and operate.
 
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
-use rail_core::map::connectivity::{ConnectivityReport, connectivity_report};
 use rail_session::documents::{
     self, Document, DocumentError, RailwayFile, Scenario, TimetableFile, load_scenario,
-};
-
-use crate::{
-    art::{ArtError, ArtLibrary},
-    piece_art::PieceArt,
-    scene::MapScene,
-    scene_builder,
 };
 
 const BUNDLED_NAME: &str = "Lea Valley.railway.yaml";
@@ -33,7 +25,7 @@ pub enum Source {
     },
 }
 
-/// What a source held, the railway laid out ready to draw.
+/// What a source held.
 #[derive(Default)]
 pub struct Loaded {
     pub railway: Option<LoadedRailway>,
@@ -42,86 +34,64 @@ pub struct Loaded {
 
 pub struct LoadedRailway {
     pub file: RailwayFile,
-    pub scene: MapScene,
-    pub report: ConnectivityReport,
+    /// The file it was read from.
+    pub path: Option<PathBuf>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
     #[error(transparent)]
     Document(#[from] DocumentError),
-    #[error(transparent)]
-    Art(#[from] ArtError),
 }
 
-/// Reads, checks and lays out what a source holds. It can take a while, so call
-/// it off the main thread.
-pub fn load(source: &Source, art: &ArtLibrary) -> Result<Loaded, OpenError> {
+/// Reads and checks what a source holds. It can take a while, so call it off
+/// the main thread.
+pub fn load(source: &Source) -> Result<Loaded, OpenError> {
+    let read = |path: &PathBuf| {
+        documents::read_document(path).map(|document| (document, Some(path.clone())))
+    };
     let documents = match source {
-        Source::Bundled => vec![documents::parse_document(BUNDLED_NAME, BUNDLED)?],
-        Source::File(path) => vec![documents::read_document(path)?],
-        Source::Files(paths) => paths
-            .iter()
-            .map(|path| documents::read_document(path))
-            .collect::<Result<_, _>>()?,
+        Source::Bundled => vec![(documents::parse_document(BUNDLED_NAME, BUNDLED)?, None)],
+        Source::File(path) => vec![read(path)?],
+        Source::Files(paths) => paths.iter().map(read).collect::<Result<_, _>>()?,
         Source::Scenario {
             scenario,
             timetable,
         } => {
             let (railway, timetable) = load_scenario(scenario, timetable)?;
-            vec![Document::Railway(railway), Document::Timetable(timetable)]
+            vec![
+                (Document::Railway(railway), None),
+                (Document::Timetable(timetable), None),
+            ]
         }
     };
     let mut loaded = Loaded::default();
-    for document in documents {
+    for (document, path) in documents {
         match document {
-            Document::Railway(file) => {
-                let pieces = PieceArt::new(art)?;
-                loaded.railway = Some(LoadedRailway {
-                    scene: scene_builder::from_map(&pieces, &file.map),
-                    report: connectivity_report(&file.map),
-                    file,
-                });
-            }
+            Document::Railway(file) => loaded.railway = Some(LoadedRailway { file, path }),
             Document::Timetable(file) => loaded.timetable = Some(file),
         }
     }
     Ok(loaded)
 }
 
-/// The railway of an opened save, laid out ready to draw.
-pub fn lay_out(file: RailwayFile, art: &ArtLibrary) -> Result<LoadedRailway, OpenError> {
-    let pieces = PieceArt::new(art)?;
-    Ok(LoadedRailway {
-        scene: scene_builder::from_map(&pieces, &Arc::clone(&file.map)),
-        report: connectivity_report(&file.map),
-        file,
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use rail_core::map::RailMap;
-
     use super::*;
 
     #[test]
-    fn the_bundled_railway_lays_out_every_part() {
-        let art = ArtLibrary::load().unwrap();
-        let map = RailMap::from_yaml(BUNDLED).unwrap();
-        let loaded = load(&Source::Bundled, &art).unwrap();
-        let scene = loaded.railway.unwrap().scene;
-        assert!(map.total_track() > 1000, "{}", map.total_track());
-        assert!(scene.cells.len() > map.total_track());
-        assert_eq!(scene.labels.len(), map.texts().count());
+    fn the_bundled_railway_is_read() {
+        let loaded = load(&Source::Bundled).unwrap();
+        let railway = loaded.railway.unwrap();
+        assert!(railway.file.map.total_track() > 1000);
+        assert_eq!(railway.path, None);
         assert!(loaded.timetable.is_none());
     }
 
     #[test]
     fn a_missing_file_says_that_it_could_not_be_read() {
-        let art = ArtLibrary::load().unwrap();
         let source = Source::File(PathBuf::from("/nowhere/none.yaml"));
-        let error = load(&source, &art).err().unwrap().to_string();
+        let error = load(&source).err().unwrap().to_string();
         assert!(
             error.starts_with("none.yaml: The file could not be read."),
             "{error}"

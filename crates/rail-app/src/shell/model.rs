@@ -1,13 +1,16 @@
 //! What the whole window knows, and what its panels ask of it.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
-use gpui_kit::{Context, Entity, EventEmitter, SharedString, WeakEntity};
-use rail_core::map::connectivity::ConnectivityReport;
+use gpui_kit::{
+    AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, WeakEntity,
+};
+use rail_core::map::{MapPiece, RailMap};
+use rail_editor::Editor;
 use rail_session::{
-    documents::{RailwayFile, TimetableFile},
+    documents::{DocumentFileFormat, TimetableFile, piece_from_text, piece_to_text},
     messages::RequestId,
-    saves::OpenedSave,
+    saves::{AppMode, OpenedSave},
     session::Session,
 };
 
@@ -17,6 +20,9 @@ use crate::{
     saving::Saver,
     settings::Settings,
 };
+
+/// What a railway that has not come from a file is called.
+pub const NEW_RAILWAY_NAME: &str = "New railway";
 
 /// Asked of the window, or said by it, for whoever listens.
 pub enum AppEvent {
@@ -31,20 +37,57 @@ pub enum AppEvent {
     CloseHome,
     /// The answer to the session's `refresh_snapshot`.
     SnapshotReady(RequestId),
+    /// Go to another mode, if it is open to the player.
+    SetMode(AppMode),
+    /// Start an empty railway and timetable.
+    NewRailway,
+    /// Write the railway to its file, asking for one with `choose`.
+    SaveRailway {
+        choose: bool,
+    },
+}
+
+/// What is known of the open railway that the editor does not hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailwayDocument {
+    pub name: String,
+    pub format: DocumentFileFormat,
+    /// The file Save writes to.
+    pub path: Option<PathBuf>,
+}
+
+impl Default for RailwayDocument {
+    fn default() -> Self {
+        Self {
+            name: NEW_RAILWAY_NAME.to_owned(),
+            format: DocumentFileFormat::Yaml,
+            path: None,
+        }
+    }
+}
+
+/// The railway under the open session, which cannot change while it is operated.
+pub struct Operated {
+    pub map: Arc<RailMap>,
 }
 
 pub struct AppModel {
     pub(super) settings: Settings,
     pub(super) settings_path: Option<PathBuf>,
     pub(super) session: Option<Entity<Session>>,
-    pub(super) railway: Option<(RailwayFile, Rc<ConnectivityReport>)>,
+    pub(super) operated: Option<Operated>,
     pub(super) timetable: Option<TimetableFile>,
+    pub(super) document: RailwayDocument,
+    editor: Entity<Editor>,
+    mode: AppMode,
     home_open: bool,
     saves_open: bool,
     shortcuts_open: bool,
     asking: bool,
     saver: Option<WeakEntity<Saver>>,
     problem: Option<SharedString>,
+    /// The last piece this window put on the clipboard or took from it.
+    known_piece: Option<String>,
     /// Where the next session's engine comes from. Tests put their own here.
     pub engines: Engines,
     pub sound: Rc<dyn Sound>,
@@ -52,27 +95,54 @@ pub struct AppModel {
 
 impl EventEmitter<AppEvent> for AppModel {}
 
-impl Default for AppModel {
-    fn default() -> Self {
+impl AppModel {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
             settings: Settings::default(),
             settings_path: None,
             session: None,
-            railway: None,
+            operated: None,
             timetable: None,
+            document: RailwayDocument::default(),
+            editor: cx.new(|_| Editor::default()),
+            mode: AppMode::Railway,
             home_open: false,
             saves_open: false,
             shortcuts_open: false,
             asking: false,
             saver: None,
             problem: None,
+            known_piece: None,
             engines: operate::engine_threads(),
             sound: Rc::new(Silent),
         }
     }
-}
 
-impl AppModel {
+    /// The railway being edited, which is the one truth of it.
+    pub fn editor(&self) -> &Entity<Editor> {
+        &self.editor
+    }
+
+    pub fn mode(&self) -> AppMode {
+        self.mode
+    }
+
+    /// Asks for another mode. The window may refuse it, or ask first.
+    pub fn set_mode(&mut self, mode: AppMode, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::SetMode(mode));
+    }
+
+    pub(super) fn enter_mode(&mut self, mode: AppMode, cx: &mut Context<Self>) {
+        if self.mode != mode {
+            self.mode = mode;
+            cx.notify();
+        }
+    }
+
+    pub fn document(&self) -> &RailwayDocument {
+        &self.document
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -87,8 +157,9 @@ impl AppModel {
         self.session = None;
     }
 
-    pub fn railway(&self) -> Option<&RailwayFile> {
-        self.railway.as_ref().map(|(file, _)| file)
+    /// The railway being operated, if a session is open.
+    pub fn railway(&self) -> Option<&Operated> {
+        self.operated.as_ref()
     }
 
     pub fn timetable(&self) -> Option<&TimetableFile> {
@@ -171,6 +242,67 @@ impl AppModel {
         self.settings = Settings::load(&path);
         self.settings_path = Some(path);
         cx.notify();
+    }
+
+    /// Picks up the selected area and puts it on the clipboard too.
+    pub fn cut(&mut self, cx: &mut Context<Self>) {
+        let piece = self.editor.update(cx, |editor, cx| {
+            cx.notify();
+            editor.cut_selection()
+        });
+        if let Some(piece) = piece {
+            self.write_piece(&piece, cx);
+        }
+    }
+
+    pub fn copy(&mut self, cx: &mut Context<Self>) {
+        let piece = self.editor.update(cx, |editor, cx| {
+            cx.notify();
+            editor.copy_selection()
+        });
+        if let Some(piece) = piece {
+            self.write_piece(&piece, cx);
+        }
+    }
+
+    /// Picks up what another window copied, or else what was copied here.
+    pub fn paste(&mut self, cx: &mut Context<Self>) {
+        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        let foreign = text
+            .filter(|text| Some(text) != self.known_piece.as_ref())
+            .and_then(|text| {
+                let piece = piece_from_text(&text)?;
+                self.known_piece = Some(text);
+                Some(piece)
+            });
+        self.editor.update(cx, |editor, cx| {
+            editor.paste(foreign);
+            cx.notify();
+        });
+    }
+
+    /// why: a turned piece is not a new copy, so it must not replace what has
+    /// been copied elsewhere since.
+    pub fn rewrite_piece(&mut self, piece: &MapPiece, cx: &mut Context<Self>) {
+        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        if text.is_some() && text == self.known_piece {
+            self.write_piece(piece, cx);
+        }
+    }
+
+    fn write_piece(&mut self, piece: &MapPiece, cx: &mut Context<Self>) {
+        if let Some(text) = piece_to_text(piece) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            self.known_piece = Some(text);
+        }
+    }
+
+    pub fn new_railway(&mut self, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::NewRailway);
+    }
+
+    pub fn save_railway(&mut self, choose: bool, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::SaveRailway { choose });
     }
 
     pub fn open(&mut self, source: Source, cx: &mut Context<Self>) {

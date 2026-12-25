@@ -5767,6 +5767,7 @@ dependencies = [
  "image",
  "indexmap",
  "rail-core",
+ "rail-editor",
  "rail-session",
  "rail-sim",
  "serde_json",
@@ -5808,6 +5809,7 @@ dependencies = [
 name = "rail-editor"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "rail-core",
 ]
 

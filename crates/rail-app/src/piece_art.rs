@@ -2,8 +2,9 @@
 
 use rail_core::{
     enums::{ParapetType, Platform},
-    track::{SignalAspect, Subtype, TrackData, TrackKind},
+    track::{SignalAspect, Subtype, TrackData, TrackDataOptions, TrackKind},
 };
+use rail_editor::pieces::Piece;
 
 use crate::art::{ArtError, ArtId, ArtLibrary};
 
@@ -212,6 +213,35 @@ impl PieceArt {
             platforms,
             bridge: base.filter(|_| matches!(data, TrackData::BridgeUnderpass { .. })),
             crossing,
+        }
+    }
+
+    /// What a piece about to be placed looks like: its art as the palette shows it.
+    pub fn ghost(&self, piece: Piece) -> Option<ArtId> {
+        match piece {
+            Piece::Track(subtype, aspect) => {
+                let options = TrackDataOptions {
+                    aspect: aspect.value(),
+                    ..TrackDataOptions::default()
+                };
+                let data = TrackData::with_options(subtype, options);
+                let flags = PieceFlags {
+                    named: true,
+                    linked: true,
+                };
+                self.track(&data, flags).base
+            }
+            Piece::NamedLocation => Some(self.named_location(true)),
+            Piece::Concourse => Some(self.concourse(true)),
+            Piece::Parapet(parapet) => self.parapet(parapet),
+            Piece::Platform(side) => {
+                let pair = self.platforms.get(side as usize)?;
+                Some(named_or_not(*pair, true))
+            }
+            Piece::LevelCrossing => {
+                let [_, _, icon] = self.crossings;
+                Some(icon)
+            }
         }
     }
 

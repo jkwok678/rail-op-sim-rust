@@ -58,7 +58,7 @@ pub fn documents() -> SavedDocuments {
     let (railway, timetable) = load_scenario(scenario, scenario.default_timetable).unwrap();
     SavedDocuments {
         name: railway.name,
-        railway: railway.data,
+        railway: railway.map,
         timetable: timetable.timetable,
         save_format: DocumentFileFormat::Yaml,
     }

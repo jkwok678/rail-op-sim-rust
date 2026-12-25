@@ -3,8 +3,15 @@
 use std::sync::Arc;
 
 use rail_core::{
-    map::{MapArea, PictureId, RailMap, TextId, pictures::PictureImage},
+    map::{
+        MapArea, PictureId, RailMap, TextId, connectivity::linked_track_report,
+        pictures::PictureImage,
+    },
     timetable::Cell,
+    track::{
+        TRACK_COLOR_BOTH, TRACK_COLOR_LENGTH, TRACK_COLOR_SPEED, Track, TrackColorState,
+        track_color_state,
+    },
 };
 
 use crate::{Editor, pieces::Piece, pointer::GridPoint};
@@ -44,16 +51,59 @@ pub struct StandingMarks {
 }
 
 /// The paired and unpaired links.
-pub fn link_marks(_map: &RailMap, _marks: &mut StandingMarks) {
-    unreachable!("not written yet")
+pub fn link_marks(map: &RailMap, marks: &mut StandingMarks) {
+    let report = linked_track_report(map);
+    let cell = |id| map.track(id).map(cell_of);
+    for pair in &report.paired_pairs {
+        if let (Some(a), Some(b)) = (cell(pair.a), cell(pair.b)) {
+            marks.links.push((a, STATE_OK_COLOUR));
+            marks.links.push((b, STATE_OK_COLOUR));
+            marks.link_lines.push((a, b));
+        }
+    }
+    let unpaired = report.unpaired_tracks.iter().filter_map(|&id| cell(id));
+    marks
+        .links
+        .extend(unpaired.map(|cell| (cell, STATE_INCOMPLETE_COLOUR)));
 }
 
-pub fn direction_marks(_map: &RailMap, _marks: &mut StandingMarks) {
-    unreachable!("not written yet")
+pub fn direction_marks(map: &RailMap, marks: &mut StandingMarks) {
+    for (_, track) in map.tracks() {
+        let cell = cell_of(track);
+        marks
+            .directions
+            .extend(track.preferred_directions().iter().map(|&pair| {
+                let leg = Leg {
+                    cell,
+                    entry: pair.entry,
+                    exit: pair.exit,
+                };
+                (leg, track.is_direction_mirrored(pair))
+            }));
+    }
+    // why: drawn in this order, a half cell shared with a two-way route shows that one.
+    marks.directions.sort_by_key(|&(_, two_way)| two_way);
 }
 
-pub fn track_tint_marks(_map: &RailMap, _marks: &mut StandingMarks) {
-    unreachable!("not written yet")
+pub fn track_tint_marks(map: &RailMap, marks: &mut StandingMarks) {
+    marks
+        .track_tints
+        .extend(map.tracks().filter_map(|(_, track)| {
+            let colour = match track_color_state(track) {
+                TrackColorState::Default => return None,
+                TrackColorState::Speed => TRACK_COLOR_SPEED,
+                TrackColorState::Length => TRACK_COLOR_LENGTH,
+                TrackColorState::Both => TRACK_COLOR_BOTH,
+            };
+            Some((cell_of(track), colour))
+        }));
+}
+
+pub(crate) fn cell_of(track: &Track) -> Cell {
+    Cell {
+        gx: track.x,
+        gy: track.y,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -117,3 +167,6 @@ impl Editor {
         marks
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

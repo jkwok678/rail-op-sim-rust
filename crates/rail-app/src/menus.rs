@@ -1,6 +1,7 @@
 //! The menu bar.
 
 use gpui_kit::{App, Menu, MenuItem};
+use rail_editor::tools::Tool;
 use rail_session::{documents::SCENARIOS, shortcuts::ShortcutId};
 
 use crate::{
@@ -54,6 +55,12 @@ pub const VIEW: &[Item] = &[
     key(Id::ZoomOut),
     key(Id::FitToView),
     key(Id::GoHome),
+    key(Id::SetHome),
+    Line,
+    toggle(Toggle::Grid),
+    key(Id::ToggleLinkHighlights),
+    toggle(Toggle::Directions),
+    toggle(Toggle::HeatmapRedHigh),
     Line,
     toggle(Toggle::TrackInfo),
     toggle(Toggle::TrainInfo),
@@ -69,6 +76,29 @@ pub const VIEW: &[Item] = &[
     key(Id::Help),
 ];
 
+pub const TOOLS: &[Item] = &[
+    Do(Command::Tool(Tool::Select)),
+    Do(Command::Tool(Tool::Add)),
+    Do(Command::Tool(Tool::Text)),
+    Do(Command::Tool(Tool::Link)),
+    Do(Command::Tool(Tool::Section)),
+    Do(Command::Tool(Tool::Direction)),
+    Line,
+    key(Id::ToggleEraseMode),
+    Line,
+    key(Id::ModeRailway),
+    key(Id::ModeOperate),
+];
+
+/// What the menu bar shows that can change.
+#[derive(Clone, Copy, Default)]
+pub struct MenuState<'a> {
+    pub settings: Settings,
+    /// The names of the steps that undo and redo would take.
+    pub undo: Option<&'a str>,
+    pub redo: Option<&'a str>,
+}
+
 fn item(item: Item, settings: &Settings) -> MenuItem {
     match item {
         Line => MenuItem::separator(),
@@ -77,6 +107,10 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 Command::Toggle(toggle) => settings.is_on(toggle),
                 Command::Theme(choice) => settings.theme == choice,
                 Command::Key(_)
+                | Command::Tool(_)
+                | Command::NewRailway
+                | Command::SaveRailwayAs
+                | Command::Saves
                 | Command::Scenario(_)
                 | Command::Home
                 | Command::SaveLog
@@ -102,21 +136,50 @@ fn file_menu(settings: &Settings) -> Menu {
     Menu::new("File").items([
         item(Do(Command::Home), settings),
         MenuItem::separator(),
+        item(Do(Command::NewRailway), settings),
         item(key(Id::Load), settings),
         MenuItem::submenu(Menu::new("Open Scenario").items(scenarios)),
+        MenuItem::separator(),
         item(key(Id::Save), settings),
+        item(Do(Command::SaveRailwayAs), settings),
+        item(Do(Command::Saves), settings),
         MenuItem::separator(),
         item(Do(Command::CloseWindow), settings),
     ])
 }
 
+/// Undo and redo say which step they would take.
+fn edit_menu(state: &MenuState<'_>) -> Menu {
+    let step = |id: ShortcutId, step: Option<&str>| {
+        let command = Command::Key(id);
+        let name = match step {
+            Some(step) => format!("{} {step}", command.label()),
+            None => command.label().to_owned(),
+        };
+        MenuItem::action(name, Run(command))
+    };
+    let settings = &state.settings;
+    Menu::new("Edit").items([
+        step(Id::Undo, state.undo),
+        step(Id::Redo, state.redo),
+        MenuItem::separator(),
+        item(key(Id::Cut), settings),
+        item(key(Id::Copy), settings),
+        item(key(Id::Paste), settings),
+        item(key(Id::DeleteElement), settings),
+    ])
+}
+
 /// The whole bar, with the switches as they are now set.
-pub fn menu_bar(settings: &Settings) -> Vec<Menu> {
+pub fn menu_bar(state: &MenuState<'_>) -> Vec<Menu> {
+    let settings = &state.settings;
     let mut app = platform::mac::app_items();
     app.push(MenuItem::action(format!("Quit {APP_NAME}"), Quit));
     vec![
         Menu::new(APP_NAME).items(app),
         file_menu(settings),
+        edit_menu(state),
+        menu("Tools", TOOLS, settings),
         menu("Session", SESSION, settings),
         menu("Routes", ROUTES, settings),
         menu("View", VIEW, settings),
@@ -128,6 +191,6 @@ pub fn menu_bar(settings: &Settings) -> Vec<Menu> {
     ]
 }
 
-pub fn set(settings: &Settings, cx: &mut App) {
-    cx.set_menus(menu_bar(settings));
+pub fn set(state: &MenuState<'_>, cx: &mut App) {
+    cx.set_menus(menu_bar(state));
 }

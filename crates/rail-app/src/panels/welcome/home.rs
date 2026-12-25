@@ -184,6 +184,47 @@ impl Welcome {
             )
     }
 
+    fn new_railway_card(&self, cx: &mut Context<Self>) -> Div {
+        let booted = self.booted(cx);
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Build a railway"),
+                    )
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Start with an empty map and lay track, signals and stations."),
+                    ),
+            )
+            .child(
+                Button::new("home-new")
+                    .outline()
+                    .small()
+                    .icon(Lucide::FilePlus)
+                    .label("New railway")
+                    .disabled(!booted)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.clear_problem(cx);
+                        this.app.update(cx, |app, cx| app.new_railway(cx));
+                    })),
+            )
+    }
+
     fn scenario_card(&self, at: usize, scenario: &'static Scenario, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let booted = self.booted(cx);
@@ -345,11 +386,13 @@ impl Welcome {
                     .disabled(!booted)
                     .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
             );
+        let new_railway = self.new_railway_card(cx);
         let body = div()
             .flex()
             .flex_col()
             .gap_3()
             .children(resume)
+            .child(new_railway)
             .children(scenarios)
             .child(upload)
             .child(

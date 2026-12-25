@@ -15,8 +15,10 @@ use rail_core::yaml;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+mod piece_clipboard;
 mod scenarios;
 
+pub use piece_clipboard::{piece_from_text, piece_to_text};
 pub use scenarios::{
     PASSING_LOOP, SCENARIOS, Scenario, ScenarioTimetable, TUTORIAL, load_scenario,
 };
@@ -194,6 +196,17 @@ fn read_file(path: &Path) -> Result<(String, String, DocumentFileFormat), Docume
         .map_err(|error| file_error(&name, format!("The file could not be read. {error}")))?;
     let format = infer_document_format(Some(&name), Some(&text));
     Ok((name, text, format))
+}
+
+/// The text of a railway file.
+pub fn encode_railway(map: &RailMap, format: DocumentFileFormat) -> Result<String, String> {
+    let data = map.to_serialized();
+    match format {
+        DocumentFileFormat::Json => {
+            serde_json::to_string_pretty(&data).map_err(|error| error.to_string())
+        }
+        DocumentFileFormat::Yaml => yaml::to_string(&data).map_err(|error| error.to_string()),
+    }
 }
 
 /// Reads the text of a file that may be either document.

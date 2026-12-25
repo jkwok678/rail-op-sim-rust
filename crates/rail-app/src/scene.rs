@@ -1,8 +1,11 @@
 //! What the map draws, as plain data. Positions are grid cells with +Y up.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-use rail_core::{map::HomeView, track::TrackKind};
+use rail_core::{
+    map::{HomeView, PictureId, TextId, pictures::PictureImage},
+    track::TrackKind,
+};
 
 use crate::{
     art::{ArtId, Rgb},
@@ -43,6 +46,17 @@ pub struct SceneHeadcode {
     pub fill: Rgb,
 }
 
+/// A picture behind the track. `x` and `y` are its top left corner, and the size is in cells.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScenePicture {
+    pub id: PictureId,
+    pub image: Arc<PictureImage>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 /// A cell with track, for what operate mode draws over it and what a click there means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneTrack {
@@ -58,6 +72,12 @@ pub struct MapScene {
     /// Painted in order, so what shares a cell stacks from first to last.
     pub cells: Vec<SceneCell>,
     pub labels: Vec<SceneLabel>,
+    /// Which label of the map each of `labels` is, when the scene came from one.
+    pub label_ids: Vec<TextId>,
+    /// Behind everything else, later ones over earlier ones.
+    pub pictures: Vec<ScenePicture>,
+    /// Where in `cells` what is drawn over the track begins.
+    pub above_track: usize,
     pub headcodes: Vec<SceneHeadcode>,
     pub tracks: BTreeMap<(i32, i32), SceneTrack>,
     /// The view the railway opens on; without one it opens fitted.
@@ -75,7 +95,26 @@ impl MapScene {
                 (label.x.ceil() as i32, label.y.ceil() as i32),
             ]
         });
-        CellRange::containing(self.cells.iter().map(|cell| (cell.x, cell.y)).chain(labels))
+        // why: the cells whose outer edges hold the picture.
+        let pictures = self.pictures.iter().flat_map(|p| {
+            [
+                (
+                    (p.x + 0.5).floor() as i32,
+                    (p.y - p.height + 0.5).floor() as i32,
+                ),
+                (
+                    (p.x + p.width - 0.5).ceil() as i32,
+                    (p.y - 0.5).ceil() as i32,
+                ),
+            ]
+        });
+        CellRange::containing(
+            self.cells
+                .iter()
+                .map(|cell| (cell.x, cell.y))
+                .chain(labels)
+                .chain(pictures),
+        )
     }
 
     /// The middle row of the cells in each column, left to right, which a close

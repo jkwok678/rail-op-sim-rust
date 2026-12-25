@@ -3,6 +3,7 @@
 use gpui_kit::{Context, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
 use gpui_kit::{Pixels, Point, Window};
 use rail_core::{timetable::Cell, track::TrackKind};
+use rail_editor::pointer::{Button, Release};
 use rail_session::operate_input::{ClickButton, OperateClick};
 use rail_sim::{types::TrainId, view_types::SimView};
 
@@ -49,32 +50,56 @@ impl EventEmitter<MapEvent> for MapView {}
 
 #[derive(Clone, Copy)]
 pub(super) struct Press {
-    button: MouseButton,
-    from: Point<Pixels>,
+    mouse: MouseButton,
+    pub(super) from: Point<Pixels>,
     last: Point<Pixels>,
     pub(super) panning: bool,
+    /// The editor's tool has this press.
+    pub(super) editing: bool,
 }
 
-fn is_drag(from: Point<Pixels>, to: Point<Pixels>) -> bool {
+impl Press {
+    pub(super) fn button(&self) -> Button {
+        match self.mouse {
+            MouseButton::Right => Button::Secondary,
+            MouseButton::Left | MouseButton::Middle | MouseButton::Navigate(_) => Button::Primary,
+        }
+    }
+}
+
+pub(super) fn is_drag(from: Point<Pixels>, to: Point<Pixels>) -> bool {
     let moved = to - from;
     f32::from(moved.x).abs() > DRAG_THRESHOLD || f32::from(moved.y).abs() > DRAG_THRESHOLD
 }
 
 impl MapView {
     pub(super) fn press(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.press.is_some() {
-            return;
+        if let Some(press) = self.press {
+            // why: the middle button takes the map from the tool, as the press became a pan.
+            if !(press.editing && event.button == MouseButton::Middle) {
+                return;
+            }
+            self.abandon_press(cx);
         }
-        // why: the middle button does nothing but pan.
-        let panning = event.button == MouseButton::Middle;
-        self.press = Some(Press {
-            button: event.button,
+        let editable = self.editable(cx);
+        // why: the middle button does nothing but pan, and so does the left while Space is held.
+        let panning = event.button == MouseButton::Middle
+            || (self.space && editable && event.button == MouseButton::Left);
+        let editing =
+            editable && !panning && matches!(event.button, MouseButton::Left | MouseButton::Right);
+        let press = Press {
+            mouse: event.button,
             from: event.position,
             last: event.position,
             panning,
-        });
+            editing,
+        };
+        self.press = Some(press);
         if panning {
             cx.notify();
+        }
+        if editing {
+            self.tell_down(press.button(), event.position, cx);
         }
     }
 
@@ -87,9 +112,15 @@ impl MapView {
             self.abandon_press(cx);
             return;
         }
-        if !press.panning
-            && press.button == MouseButton::Left
-            && is_drag(press.from, event.position)
+        if press.editing {
+            // why: as in a browser, a tool hears nothing of a pointer that is off the map.
+            if self.bounds.contains(&event.position) && self.tell_move(event.position, cx) {
+                self.hovered(None, cx);
+            }
+            return;
+        }
+        // why: while editing, a bare left drag belongs to the tools.
+        if !press.panning && press.mouse == MouseButton::Left && is_drag(press.from, event.position)
         {
             press.panning = true;
             self.hovered(None, cx);
@@ -105,15 +136,34 @@ impl MapView {
     }
 
     fn abandon_press(&mut self, cx: &mut Context<Self>) {
-        if self.press.take().is_some_and(|press| press.panning) {
+        let Some(press) = self.press else {
+            return;
+        };
+        if press.editing {
+            self.tell_up(press.button(), press.last, Release::Cancelled, cx);
+        }
+        self.press = None;
+        if press.panning {
             cx.notify();
         }
     }
 
     pub(super) fn release(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        let Some(press) = self.press.filter(|press| press.button == event.button) else {
+        let Some(press) = self.press.filter(|press| press.mouse == event.button) else {
             return;
         };
+        if press.editing {
+            let how = if !self.bounds.contains(&event.position) {
+                Release::Cancelled
+            } else if is_drag(press.from, event.position) {
+                Release::Drag
+            } else {
+                Release::Click
+            };
+            self.tell_up(press.button(), event.position, how, cx);
+            self.press = None;
+            return;
+        }
         self.abandon_press(cx);
         if press.panning
             || is_drag(press.from, event.position)
@@ -121,7 +171,7 @@ impl MapView {
         {
             return;
         }
-        let button = match press.button {
+        let button = match press.mouse {
             MouseButton::Left => ClickButton::Left,
             MouseButton::Right => ClickButton::Right,
             MouseButton::Middle | MouseButton::Navigate(_) => return,
@@ -185,9 +235,17 @@ impl MapView {
         cx: &mut Context<Self>,
     ) {
         self.pointer = Some(event.position);
-        if !self.press.is_some_and(|press| press.panning) {
-            let hover = self.hover_at(event.position);
-            self.hovered(hover, cx);
+        // why: a press is followed by the window's listener, wherever it goes.
+        if self
+            .press
+            .is_some_and(|press| press.panning || press.editing)
+        {
+            return;
+        }
+        let hover = self.hover_at(event.position);
+        self.hovered(hover, cx);
+        if self.editable(cx) && self.press.is_none() {
+            self.tell_move(event.position, cx);
         }
     }
 
@@ -195,6 +253,7 @@ impl MapView {
         if !inside {
             self.pointer = None;
             self.hovered(None, cx);
+            self.tell_left(cx);
         }
     }
 
@@ -206,7 +265,7 @@ impl MapView {
         }
     }
 
-    fn hovered(&mut self, hover: Option<Hover>, cx: &mut Context<Self>) {
+    pub(super) fn hovered(&mut self, hover: Option<Hover>, cx: &mut Context<Self>) {
         if self.hover != hover {
             self.hover = hover;
             cx.emit(MapEvent::Hovered(hover));

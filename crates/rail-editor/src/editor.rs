@@ -143,7 +143,13 @@ impl Editor {
 
     /// Replaces the railway. The steps that built the old one go with it.
     pub fn load(&mut self, map: Arc<RailMap>) {
-        self.set_tool(Tool::Select);
+        // why: each of these names a place or an element of the railway that is going.
+        self.reset_gestures();
+        self.selected_element = None;
+        self.label.picture = None;
+        self.label.pending = None;
+        self.label.pending_name = None;
+        self.section.tinted = false;
         self.map = map;
         self.keep_unit_grid();
         // why: undoing would show a map the user never had on screen.
@@ -158,6 +164,8 @@ impl Editor {
         if self.tool == Tool::Direction && !self.report.connected {
             self.set_tool(Tool::Select);
         }
+        // why: an edit can take away the element whose panel is open.
+        self.recheck_selection();
     }
 
     /// Makes one step of the history out of what `edit` changes.
@@ -202,7 +210,6 @@ impl Editor {
             self.history.redo(|record| map.put_back(record));
         }
         self.changed();
-        self.recheck_selection();
     }
 
     fn reset_gestures(&mut self) {
@@ -255,6 +262,10 @@ impl Editor {
     }
 
     pub fn choose_piece(&mut self, piece: Piece) {
+        let piece = match piece {
+            Piece::Track(subtype, _) => Piece::Track(subtype, self.aspect),
+            other => other,
+        };
         self.palette = Some(piece.kind());
         self.piece = Some(piece);
     }
@@ -393,14 +404,15 @@ impl Editor {
             self.clear_section();
         } else if self.selected_element.is_some() || self.selected_area.is_some() {
             self.selected_element = None;
-            self.selected_area = None;
             // why: a drag under way would bring the area back on its next move.
-            self.select.drag = None;
+            if self.selected_area.take().is_some() {
+                self.select.drag = None;
+            }
         } else if self.direction.start.is_some() {
             self.direction.start = None;
             self.direction.hint = None;
             self.direction.preview = None;
-        } else if self.palette.is_some() {
+        } else if self.tool == Tool::Add && self.palette.is_some() {
             self.choose_kind(None);
         } else if self.tool != Tool::Select {
             self.set_tool(Tool::Select);
@@ -410,3 +422,6 @@ impl Editor {
         true
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

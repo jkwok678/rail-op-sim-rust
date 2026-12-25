@@ -93,6 +93,12 @@ fn frame(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.render_frame(cx));
 }
 
+fn confirm_replace(cx: &mut VisualTestContext) {
+    frame(cx);
+    cx.update(|window, cx| window.click("replace-confirm", cx));
+    frame(cx);
+}
+
 fn camera(map: &Entity<MapView>, cx: &mut VisualTestContext) -> Camera {
     frame(cx);
     cx.read(|cx| map.read(cx).camera())
@@ -138,10 +144,10 @@ fn dragging_pans_even_past_the_edge_of_the_map(cx: &mut TestAppContext) {
     let start = cx.read(|cx| map.read(cx).bounds().center());
     let none = Modifiers::default();
 
-    cx.simulate_mouse_down(start, MouseButton::Left, none);
-    cx.simulate_mouse_move(start + point(px(30.), px(-20.)), MouseButton::Left, none);
-    cx.simulate_mouse_move(point(px(-50.), px(-50.)), MouseButton::Left, none);
-    cx.simulate_mouse_up(point(px(-50.), px(-50.)), MouseButton::Left, none);
+    cx.simulate_mouse_down(start, MouseButton::Middle, none);
+    cx.simulate_mouse_move(start + point(px(30.), px(-20.)), MouseButton::Middle, none);
+    cx.simulate_mouse_move(point(px(-50.), px(-50.)), MouseButton::Middle, none);
+    cx.simulate_mouse_up(point(px(-50.), px(-50.)), MouseButton::Middle, none);
     let after = camera(&map, cx);
     let moved = point(px(-50.), px(-50.)) - start;
     assert_eq!(after.zoom(), before.zoom());
@@ -258,9 +264,10 @@ fn a_real_railway_opens_fitted_and_pans_and_zooms(cx: &mut TestAppContext) {
 
     let start = cx.read(|cx| map.read(cx).bounds().center());
     let none = Modifiers::default();
-    cx.simulate_mouse_down(start, MouseButton::Left, none);
-    cx.simulate_mouse_move(start + point(px(60.), px(20.)), MouseButton::Left, none);
-    cx.simulate_mouse_up(start + point(px(60.), px(20.)), MouseButton::Left, none);
+    // why: while a railway is edited the left button is the tool's, and the middle one pans.
+    cx.simulate_mouse_down(start, MouseButton::Middle, none);
+    cx.simulate_mouse_move(start + point(px(60.), px(20.)), MouseButton::Middle, none);
+    cx.simulate_mouse_up(start + point(px(60.), px(20.)), MouseButton::Middle, none);
     assert!((camera(&map, cx).pan().x - fitted.pan().x - 60.0).abs() < 0.01);
 
     for _ in 0..30 {
@@ -308,6 +315,7 @@ fn a_bad_file_is_explained_and_the_railway_stays(cx: &mut TestAppContext) {
         Source::File(test_data("GB-Midland-Main-Line-South/railway.yaml")),
         cx,
     );
+    confirm_replace(cx);
     assert!(cx.read(|cx| shell.read(cx).problem(cx).is_none()));
     assert_eq!(
         cx.window_title().as_deref(),
@@ -337,6 +345,7 @@ fn the_open_key_and_button_ask_for_a_file_and_load_it(cx: &mut TestAppContext) {
         Some(vec![test_data("GB-Midland-Main-Line-South/railway.yaml")])
     });
     frame(cx);
+    confirm_replace(cx);
     assert!(cx.read(|cx| map.read(cx).scene().cells.len()) > cells);
 }
 

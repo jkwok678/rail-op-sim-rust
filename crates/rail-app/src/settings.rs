@@ -39,7 +39,7 @@ impl ThemeChoice {
     }
 }
 
-/// A display switch of operate mode.
+/// A display switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toggle {
     TrackInfo,
@@ -49,10 +49,13 @@ pub enum Toggle {
     SignalsOnRight,
     WarningSound,
     FlashWarnings,
+    Grid,
+    Directions,
+    HeatmapRedHigh,
 }
 
 impl Toggle {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::TrackInfo,
         Self::TrainInfo,
         Self::TrainTimetable,
@@ -60,6 +63,9 @@ impl Toggle {
         Self::SignalsOnRight,
         Self::WarningSound,
         Self::FlashWarnings,
+        Self::Grid,
+        Self::Directions,
+        Self::HeatmapRedHigh,
     ];
 
     pub fn label(self) -> &'static str {
@@ -71,6 +77,9 @@ impl Toggle {
             Self::SignalsOnRight => "Signals on the right",
             Self::WarningSound => "Warning sound",
             Self::FlashWarnings => "Flashing warnings",
+            Self::Grid => "Show grid",
+            Self::Directions => "Show direction arrows",
+            Self::HeatmapRedHigh => "Heatmaps: red is high",
         }
     }
 
@@ -83,17 +92,22 @@ impl Toggle {
             Self::SignalsOnRight => "signalsOnRight",
             Self::WarningSound => "warningSound",
             Self::FlashWarnings => "flashWarnings",
+            Self::Grid => "showGrid",
+            Self::Directions => "showDirections",
+            Self::HeatmapRedHigh => "heatmapRedHigh",
         }
     }
 
     fn default_on(self) -> bool {
         match self {
-            Self::WarningSound | Self::FlashWarnings => true,
+            Self::WarningSound | Self::FlashWarnings | Self::Grid => true,
             Self::TrackInfo
             | Self::TrainInfo
             | Self::TrainTimetable
             | Self::LongServiceRefs
-            | Self::SignalsOnRight => false,
+            | Self::SignalsOnRight
+            | Self::Directions
+            | Self::HeatmapRedHigh => false,
         }
     }
 }
@@ -108,6 +122,9 @@ pub struct Settings {
     pub signals_on_right: bool,
     pub warning_sound: bool,
     pub flash_warnings: bool,
+    pub show_grid: bool,
+    pub show_directions: bool,
+    pub heatmap_red_high: bool,
 }
 
 impl Default for Settings {
@@ -138,6 +155,9 @@ impl Settings {
             signals_on_right: on(Toggle::SignalsOnRight),
             warning_sound: on(Toggle::WarningSound),
             flash_warnings: on(Toggle::FlashWarnings),
+            show_grid: on(Toggle::Grid),
+            show_directions: on(Toggle::Directions),
+            heatmap_red_high: on(Toggle::HeatmapRedHigh),
         }
     }
 
@@ -150,6 +170,9 @@ impl Settings {
             Toggle::SignalsOnRight => self.signals_on_right,
             Toggle::WarningSound => self.warning_sound,
             Toggle::FlashWarnings => self.flash_warnings,
+            Toggle::Grid => self.show_grid,
+            Toggle::Directions => self.show_directions,
+            Toggle::HeatmapRedHigh => self.heatmap_red_high,
         }
     }
 
@@ -162,6 +185,9 @@ impl Settings {
             Toggle::SignalsOnRight => &mut self.signals_on_right,
             Toggle::WarningSound => &mut self.warning_sound,
             Toggle::FlashWarnings => &mut self.flash_warnings,
+            Toggle::Grid => &mut self.show_grid,
+            Toggle::Directions => &mut self.show_directions,
+            Toggle::HeatmapRedHigh => &mut self.heatmap_red_high,
         };
         *value = !*value;
     }
@@ -235,6 +261,17 @@ mod tests {
         let folder = path.parent().unwrap();
         assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_from_before_the_editor_still_loads() {
+        let path = temp("older.json");
+        fs::write(&path, r#"{"theme":"dark","showTrackInfo":true}"#).unwrap();
+        let settings = Settings::load(&path);
+        assert_eq!(settings.theme, ThemeChoice::Dark);
+        assert!(settings.show_track_info && settings.show_grid);
+        assert!(!settings.show_directions && !settings.heatmap_red_high);
+        fs::remove_file(&path).unwrap();
     }
 
     #[test]

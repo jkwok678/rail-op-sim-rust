@@ -56,7 +56,7 @@ fn faded(colour: u32) -> Rgba {
 }
 
 #[derive(Clone, Copy)]
-enum Line {
+pub(super) enum Line {
     /// Flat ends and rounded corners, for routes.
     Band,
     /// Flat ends and sharp corners, for trains.
@@ -78,18 +78,18 @@ struct DrawnTrain<'a> {
 }
 
 impl MapView {
-    fn on_screen(&self, at: Point) -> gpui_kit::Point<Pixels> {
+    pub(super) fn on_screen(&self, at: Point) -> gpui_kit::Point<Pixels> {
         let screen = self.camera.world_to_screen(vec2(at.x, at.y));
         self.bounds.origin + point(px(screen.x as f32), px(screen.y as f32))
     }
 
     /// A length in the world as it comes out on screen.
-    fn scaled(&self, world: f64) -> Pixels {
+    pub(super) fn scaled(&self, world: f64) -> Pixels {
         px((world * self.camera.zoom()) as f32)
     }
 
     /// Whether anything within `reach` of the points may show.
-    fn seen(&self, points: &[Point], reach: f64) -> bool {
+    pub(super) fn seen(&self, points: &[Point], reach: f64) -> bool {
         let Some(first) = points.first() else {
             return false;
         };
@@ -116,7 +116,7 @@ impl MapView {
     }
 
     /// Strokes each of the lines, all as one shape.
-    fn stroke<'a>(
+    pub(super) fn stroke<'a>(
         &self,
         lines: impl IntoIterator<Item = &'a [Point]>,
         width: f64,

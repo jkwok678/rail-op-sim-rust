@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 gpui-kit.workspace = true
 rail-core.workspace = true
+rail-editor.workspace = true
 rail-session.workspace = true
 rail-sim.workspace = true
 indexmap.workspace = true
@@ -20,8 +21,9 @@ thiserror.workspace = true
 # why: the engine's thread wakes the window through a channel.
 futures = "0.3"
 dirs = "6"
-# why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither.
-image = { version = "0.25", default-features = false }
+# why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither. The formats are
+# those a railway's pictures come in.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 smallvec = "1"
 # why: headcodes are drawn from the glyph outlines, as GPUI's SVG renderer cannot be given a font.
 ttf-parser = "0.25"

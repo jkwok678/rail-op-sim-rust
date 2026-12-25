@@ -3,6 +3,7 @@
 pub mod editor;
 pub mod heatmap;
 pub mod history;
+pub mod image_size;
 pub mod marks;
 pub mod naming;
 pub mod pieces;
