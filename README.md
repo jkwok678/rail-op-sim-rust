@@ -10,12 +10,15 @@ The plan and progress are in [RUST_PORT_PLAN.md](RUST_PORT_PLAN.md).
 cargo run --release -p rail-app
 cargo run --release -p rail-app -- path/to/railway.yaml path/to/timetable.yaml
 cargo run -p rail-cli -- check path/to/railway.yaml [path/to/timetable.yaml]
+cargo run -p rail-cli -- import-rly path/to/file.rly out.railway.yaml
+cargo run -p rail-cli -- import-ttb path/to/file.ttb out.timetable.yaml
+cargo run -p rail-cli -- export-ttb path/to/file.timetable.yaml out.ttb
 cargo run -p rail-cli -- replay traces/*.json.gz      # plays recorded sessions, and names the first difference
 ```
 
-Pick a railway on the first screen to operate it or switch to Railway mode to build and edit one, or to Timetable mode to write its services. In Operate mode, click a signal and then the next one to set a route, and right-click a train for its orders. In Railway mode, place track and elements from the palette, select areas to move, copy, turn or edit speeds and lengths, add labels and background pictures, set the home view, and save the railway or export a PNG image of the map. In Timetable mode, write the services that run on a finished railway, follow the list of problems as you type, analyse the timetable for clashes, and save it or export it as a text list or spreadsheet. Press ? for the keys; drag to pan, scroll or pinch to zoom. Sessions save as you play and are offered again at the next start; `--data DIR` keeps saves somewhere else.
+Pick a railway or one of the five interactive tutorials on the first screen, or switch between Railway, Timetable and Operate modes. In Operate mode, click a signal and then the next one to set a route, and right-click a train for its orders. In Railway mode, place track and elements from the palette, select areas to move, copy, turn or edit speeds and lengths, add labels and background pictures, set the home view, and save the railway or export a PNG image of the map. In Timetable mode, write the services that run on a finished railway, follow the list of problems as you type, analyse the timetable for clashes, and save it or export it as a text list, spreadsheet or RailOS `.ttb`. You can also import RailOS `.rly` railways and `.ttb` timetables directly or via the RailOS import dialog. Press `?` for the keys; drag to pan, scroll or pinch to zoom. Sessions save as you play and are offered again at the next start; `--data DIR` keeps saves somewhere else.
 
-Xcode is not needed. RailOS import/export comes in the next phase.
+Xcode is not needed. See [docs/RELEASE.md](docs/RELEASE.md) to bundle, sign and notarize a macOS `.app` and `.dmg`.
 
 ## Checking it
 
