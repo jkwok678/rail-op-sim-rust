@@ -5,6 +5,8 @@ pub mod enums;
 pub mod error;
 pub mod js;
 pub mod map;
+pub mod min_heap;
+pub mod timetable;
 pub mod track;
 pub mod units;
 pub mod yaml;

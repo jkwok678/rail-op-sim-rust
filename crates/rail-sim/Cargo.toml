@@ -9,3 +9,15 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+rail-core.workspace = true
+indexmap.workspace = true
+libm.workspace = true
+serde.workspace = true
+serde_path_to_error.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flate2 = "1"
+proptest.workspace = true
+serde_json.workspace = true

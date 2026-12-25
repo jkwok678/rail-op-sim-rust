@@ -1,8 +1,11 @@
 //! Tests of the map.
 
 mod connectivity;
+mod connectivity_report;
 mod editing;
 mod elements;
+mod linked_tracks;
+mod paths;
 mod pictures;
 mod platform;
 mod round_trip;

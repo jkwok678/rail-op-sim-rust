@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 
-use super::{number_to_string, round};
+use super::{max, min, number_to_string, round, trim};
 
 /// Written by Node 22: the bits of x, the bits of `Math.round(x)` and `String(x)`.
 const FROM_NODE: &str = include_str!("node-numbers.txt");
@@ -71,4 +71,20 @@ proptest! {
         prop_assume!(n.is_finite() && n != 0.0);
         prop_assert_eq!(number_to_string(n).parse::<f64>().map(f64::to_bits), Ok(n.to_bits()));
     }
+}
+
+#[test]
+fn the_larger_zero_is_the_positive_one_and_the_smaller_the_negative() {
+    for (a, b) in [(0.0, -0.0), (-0.0, 0.0)] {
+        assert!(max(a, b).is_sign_positive());
+        assert!(min(a, b).is_sign_negative());
+    }
+    assert_eq!((max(1.0, 2.0), max(2.0, 1.0)), (2.0, 2.0));
+    assert_eq!((min(1.0, 2.0), min(2.0, 1.0)), (1.0, 1.0));
+}
+
+#[test]
+fn trims_what_javascript_does() {
+    assert_eq!(trim("\u{feff} \t1A01\u{a0}\n"), "1A01");
+    assert_eq!(trim("\u{85}1A01\u{85}"), "\u{85}1A01\u{85}");
 }

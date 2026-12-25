@@ -9,10 +9,11 @@ The plan and progress are in [RUST_PORT_PLAN.md](RUST_PORT_PLAN.md).
 ```sh
 cargo run --release -p rail-app                       # opens Lea Valley
 cargo run --release -p rail-app -- path/to/railway.yaml
-cargo run -p rail-cli -- check path/to/railway.yaml
+cargo run -p rail-cli -- check path/to/railway.yaml [path/to/timetable.yaml]
+cargo run -p rail-cli -- replay traces/*.json.gz      # plays recorded sessions, and names the first difference
 ```
 
-Drag to pan, scroll or pinch to zoom, F to fit the railway. Xcode is not needed. There are no trains yet: that is the next phase.
+Drag to pan, scroll or pinch to zoom, F to fit the railway. Xcode is not needed. The engine that runs the trains is done, but the window does not show them yet: that is the next phase.
 
 ## Checking it
 
@@ -21,6 +22,14 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/check-guards.sh
+```
+
+`cargo test` plays every recorded session in `traces/`, and the engine must do the same as the web app's to the last digit. After a change to the engine, also play some new ones, and more random play than usual:
+
+```sh
+node tools/recorder/cli.ts random --seed 7 --count 1000 --out DIR   # needs a checkout of rail-op-sim beside this one
+cargo run --release -p rail-cli -- replay DIR/*.json.gz
+PROPTEST_CASES=5000 cargo test -p rail-sim scenarios
 ```
 
 `cargo test` alone leaves out the app, so it does not build GPUI. CI runs once for each push to a pull request, so run these first.

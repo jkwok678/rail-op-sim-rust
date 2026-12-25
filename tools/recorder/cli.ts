@@ -1,12 +1,14 @@
-//! record | random --seed N --count M --out DIR | verify <files...> | stats [files...], each with --web PATH.
+//! record | random --seed N --count M --out DIR | tests --out DIR | verify <files...> | stats [files...], each with --web PATH.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { CHOSEN_TESTS } from "./chosenTests.ts";
 import { commandLog, handWritten, harness, leaValley } from "./sources.ts";
 import { pick, stats } from "./stats.ts";
 import { encode, readTrace, replay, type Trace, writeTrace } from "./trace.ts";
 import { loadWeb, type Web } from "./web.ts";
+import { webTests } from "./webTests.ts";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const committed = join(repo, "traces");
@@ -21,7 +23,7 @@ const tracesIn = (dir: string): string[] =>
 
 const pad = (i: number) => String(i).padStart(2, "0");
 
-function committedSet(web: Web): Trace[] {
+async function committedSet(web: Web): Promise<Trace[]> {
 	const logs = Array.from({ length: 240 }, (_, i) =>
 		commandLog(
 			web,
@@ -38,6 +40,7 @@ function committedSet(web: Web): Trace[] {
 		...pick(logs, 24, 14),
 		...pick(railways, 16, 12),
 		...handWritten(web),
+		...(await webTests(web, CHOSEN_TESTS)),
 		leaValley(web, false, 45),
 		leaValley(web, true, 60),
 	];
@@ -56,8 +59,8 @@ function write(dir: string, trace: Trace): void {
 	writeTrace(join(dir, `${trace.name}.json.gz`), trace);
 }
 
-function recordCommitted(web: Web): void {
-	const set = committedSet(web);
+async function recordCommitted(web: Web): Promise<void> {
+	const set = await committedSet(web);
 	mkdirSync(committed, { recursive: true });
 	for (const file of tracesIn(committed)) rmSync(file);
 	for (const trace of set) write(committed, trace);
@@ -85,8 +88,8 @@ node tools/recorder/cli.ts record   # --web PATH if the checkout is not ../rail-
 node tools/recorder/cli.ts verify traces/*.json.gz
 \`\`\`
 
-\`log-*\` are random command logs, \`railway-*\` random play on the hand-built test railways, \`hand-*\` written by hand
-and \`lea-valley-*\` the scripted signaller. **Needs** is what is switched on at some point in the session.
+\`log-*\` are random command logs, \`railway-*\` random play on the hand-built test railways, \`hand-*\` written by hand,
+\`test-*\` what the web engine's own tests do, chosen to reach what the others do not, and \`lea-valley-*\` the scripted signaller. **Needs** is what is switched on at some point in the session.
 **Snapshot** marks a session that starts from a saved state.
 
 | Trace | Steps | Checkpoints | Needs | Snapshot | KB |
@@ -171,10 +174,17 @@ async function main(): Promise<number> {
 	// why: without it, fast-check's arrays stay near ten long and sessions barely get going.
 	web.fc.configureGlobal({ baseSize: "xlarge" });
 	if (command === "record") {
-		recordCommitted(web);
+		await recordCommitted(web);
 		return 0;
 	}
 	if (command === "verify") return verify(web, files);
+	if (command === "tests" && values.out) {
+		mkdirSync(values.out, { recursive: true });
+		const traces = await webTests(web);
+		for (const trace of traces) write(values.out, trace);
+		console.log(`${traces.length} traces in ${values.out}`);
+		return 0;
+	}
 	const seed = Number(values.seed);
 	const count = Number(values.count);
 	if (
@@ -186,7 +196,7 @@ async function main(): Promise<number> {
 		return recordRandom(web, seed, count, values.out);
 	}
 	console.error(
-		"usage: cli.ts record | random --seed N --count M --out DIR | verify FILE... | stats [FILE...]  [--web PATH]",
+		"usage: cli.ts record | random --seed N --count M --out DIR | tests --out DIR | verify FILE... | stats [FILE...]  [--web PATH]",
 	);
 	return 2;
 }

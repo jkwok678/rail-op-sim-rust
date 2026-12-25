@@ -38,6 +38,43 @@ mod tests {
     }
 
     #[test]
+    fn checks_a_timetable_on_a_railway() {
+        let railway = file("empty.yaml", RAILWAY);
+        let check = |name: &str, services: &str| {
+            let contents = format!("version: 1\nstartTime: 05:00\nservices:{services}\n");
+            let output = run(&["check", &railway, &file(name, &contents)]);
+            let said = String::from_utf8(output.stdout).unwrap();
+            let lines: Vec<String> = said.lines().skip(1).map(str::to_owned).collect();
+            (output.status.code(), lines)
+        };
+
+        let incomplete = "warning: The railway is not complete, so these checks may be judging a half-built map. [railway-incomplete]";
+
+        let (status, said) = check("no-services.yaml", " []");
+        assert_eq!(status, Some(0));
+        assert!(said[0].ends_with("no-services.yaml: 0 services, 2 issues"));
+        assert_eq!(
+            said[1..],
+            [
+                "warning: The timetable has no services. [no-services]",
+                incomplete,
+            ]
+        );
+
+        let service = "\n  - ref: 1A01\n    actions:\n      - kind: startNew\n        time: 06:00\n        rear: {gx: 0, gy: 0}\n        front: {gx: 1, gy: 0}\n      - kind: finishRemainHere";
+        let (status, said) = check("bad-service.yaml", service);
+        assert_eq!(status, Some(1));
+        assert_eq!(
+            said[1..],
+            [
+                "error: \"1A01\": \"1A01\" puts a new train on the railway, so it needs a train type. [missing-train]",
+                incomplete,
+                "error: \"1A01\" action 1: There is no track at (0, 0) to start a train on. [start-not-track]",
+            ]
+        );
+    }
+
+    #[test]
     fn converts_a_railway() {
         let input = file("in.yaml", RAILWAY);
         let out = scratch("out.yaml");

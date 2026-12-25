@@ -177,7 +177,12 @@ export function leaValley(
 	return recorder.finish();
 }
 
-type Script = (SimCommand | number)[];
+/** Closes every open message. */
+const CLOSE = "close";
+type Script = (SimCommand | number | typeof CLOSE)[];
+
+const repeat = (times: number, script: Script): Script =>
+	Array.from({ length: times }, () => script).flat();
 
 /** why: commands the random sources never give, or never get accepted. A number is seconds to advance. */
 export function handWritten(web: Web): Trace[] {
@@ -187,7 +192,11 @@ export function handWritten(web: Web): Trace[] {
 		const { engine } = recorder;
 		for (const step of script) {
 			if (typeof step === "number") engine.advance(step);
-			else engine.handle(step);
+			else if (step === CLOSE) {
+				for (const { id } of [...engine.state.messages]) {
+					engine.handle({ type: "acknowledge", id });
+				}
+			} else engine.handle(step);
 		}
 		return recorder.finish();
 	};
@@ -372,7 +381,169 @@ export function handWritten(web: Web): Trace[] {
 			]),
 		};
 	};
+	/** A train every ten minutes calls at three stations on a line without signals. */
+	const busy = (count: number): EngineOptions => {
+		const map = line("X--P--P--P--X");
+		const stops = ["Ashfield", "Barton", "Catford"];
+		for (const [i, name] of stops.entries()) nameCells(map, [3 + 3 * i], name);
+		return {
+			map,
+			timetable: timetable([
+				service(
+					"1A01",
+					[
+						enter(0, 1),
+						...stops.map((location, i) => ({
+							kind: "stop" as const,
+							location,
+							arrive: t("06:01") + 60 * i,
+							depart: t("06:01") + 60 * i + 30,
+						})),
+						{ kind: "finishExit", time: t("06:05"), exits: [cell(12)] },
+					],
+					{ repeat: { intervalMinutes: 10, headcodeIncrement: 1, count } },
+				),
+			]),
+		};
+	};
+	/** why: each repeat that has nowhere to stand is one line, so a session gets past the log's limit in a few steps. The late train first is what a cut log must remember. */
+	const longLog = (): EngineOptions => {
+		const { map, timetable: tt } = busy(1);
+		const lost = Array.from({ length: 80 }, (_, i) =>
+			service(
+				`2${String.fromCharCode(65 + Math.floor(i / 10))}${10 + (i % 10)}`,
+				[
+					{ ...enter(1, 9), time: t("06:20") },
+					{ kind: "finishRemainHere" as const },
+				],
+				{ repeat: { intervalMinutes: 1, headcodeIncrement: 0, count: 29 } },
+			),
+		);
+		return { map, timetable: timetable([...tt.services, ...lost]) };
+	};
+	const longLogStart: Script = [
+		{ type: "jumpClock", minutes: 5 },
+		{ type: "run" },
+		600,
+		600,
+		1200,
+	];
+	/** The long log's session part way, for another to be resumed from. */
+	const longLogSaved = () => {
+		const engine = web.engine.createEngine(longLog());
+		for (const step of longLogStart) {
+			if (typeof step === "number") engine.advance(step);
+			else if (step !== CLOSE) engine.handle(step);
+		}
+		return engine.snapshot();
+	};
+	/** why: a train on the loop stands at points another train is on, and no train can be coupled there. */
+	const atPoints = (): EngineOptions => {
+		const start = (rear: ReturnType<typeof cell>, front: typeof rear) => [
+			{
+				kind: "startNew" as const,
+				time: t("06:00"),
+				rear,
+				front,
+				signallerControl: true,
+			},
+			{ kind: "finishRemainHere" as const },
+		];
+		return {
+			map: web.fixtures.passingLoop(),
+			timetable: timetable([
+				service("1A01", start(cell(3, 1), cell(4, 1))),
+				service("1B01", start(cell(4), cell(5))),
+			]),
+		};
+	};
+	/** Trains the signaller drives straight across, so that each misses all it was booked to do. */
+	const missing = (): EngineOptions => {
+		const { map } = busy(1);
+		const time = t("06:30");
+		const other = { time, otherRef: "9Z99" };
+		const next = { time, nextRef: "9Z99" };
+		const split = { time, newRef: "9Z99", massPercent: 50, powerPercent: 50 };
+		const booked: Parameters<typeof service>[1][] = [
+			[
+				{ kind: "pass", location: "Ashfield", time },
+				{ kind: "stop", location: "Barton", arrive: time },
+				{ kind: "frontSplit", ...split },
+				{ kind: "rearSplit", ...split },
+				{ kind: "joinedBy", ...other },
+				{ kind: "changeDirection", time },
+				{ kind: "finishExit", time, exits: [cell(0)] },
+			],
+			[{ kind: "finishJoin", ...other }],
+			[{ kind: "finishToShuttle", ...next }],
+			[{ kind: "finishNewService", ...next }],
+			[{ kind: "finishRemainHere" }],
+		];
+		return {
+			map,
+			timetable: timetable([
+				...booked.map((actions, i) =>
+					service(`1A0${i + 1}`, [
+						{ ...enter(0, 1, true), time: t("06:00") + 300 * i },
+						...actions,
+					]),
+				),
+				...(
+					["finishShuttleRemainHere", "finishShuttleNewService"] as const
+				).map((kind, i) =>
+					service(
+						`1S0${i + 1}`,
+						[
+							{
+								kind: "startNewShuttle",
+								time: t("06:25") + 300 * i,
+								rear: cell(1),
+								front: cell(2),
+								otherRef: `1S0${i + 1}`,
+							},
+							kind === "finishShuttleRemainHere"
+								? { kind, time, otherRef: `1S0${i + 1}` }
+								: { kind, time, otherRef: `1S0${i + 1}`, nextRef: "9Z99" },
+						],
+						{ repeat: { intervalMinutes: 30, headcodeIncrement: 1, count: 1 } },
+					),
+				),
+			]),
+		};
+	};
+	/** A split booked where no cell has a name. */
+	const splitNowhere = (): EngineOptions => ({
+		...splits("frontSplit"),
+		map: line("X-------]"),
+	});
+	/** Two lines running up the map, over one level crossing. */
+	const upright = (): EngineOptions => {
+		const { place } = web.fixtures;
+		const map = new web.mapModule.Map_();
+		for (const gx of [0, 1]) {
+			place(map, gx, 0, "exit", "EXITDOWN");
+			place(map, gx, 1, "straight", "STRAIGHTV");
+			place(map, gx, 2, "straight", "STRAIGHTV", false, true);
+			place(map, gx, 3, "straight", "STRAIGHTV");
+			place(map, gx, 4, "exit", "EXITUP");
+		}
+		map.makeTrackList();
+		return { map, timetable: timetable([]) };
+	};
+	const loop = (chances: Partial<Chances>, seed: number): EngineOptions => ({
+		map: web.fixtures.signalledLoop(),
+		timetable: timetable([
+			service("1A01", [
+				{ ...enter(0, 1), time: t("06:02") },
+				{ kind: "finishExit", time: t("06:05"), exits: [cell(8)] },
+			]),
+		]),
+		chances,
+		seed,
+	});
+	const always = { minor: 1, moderate: 1, major: 1 };
 	const run: SimCommand = { type: "run" };
+	const pause: SimCommand = { type: "pause" };
 	const trainId = 1;
 	const route = (from: number, to: number): SimCommand => ({
 		type: "setRoute",
@@ -486,5 +657,135 @@ export function handWritten(web: Web): Trace[] {
 			{ type: "callOn", at: cell(2) },
 			180,
 		]),
+		scripted("hand-clock-jumps", busy(4), [
+			run,
+			75,
+			pause,
+			{ type: "jumpClock", minutes: 3 },
+			run,
+			20,
+			pause,
+			{ type: "jumpClock", minutes: 25 },
+			run,
+			0.5,
+			120,
+			pause,
+			{ type: "jumpClock", minutes: 90 },
+			run,
+			...repeat(5, [120]),
+		]),
+		scripted("hand-long-log", longLog(), [...longLogStart, 600, 60]),
+		scripted(
+			"hand-long-log-resumed",
+			{ ...longLog(), snapshot: longLogSaved() },
+			[run, 300, pause, run, 600],
+		),
+		scripted("hand-join-refusals", atPoints(), [
+			run,
+			30,
+			{ type: "signallerJoin", trainId: 1 },
+			{ type: "signallerJoin", trainId: 2 },
+			{ type: "togglePoints", at: cell(5) },
+			{ type: "moveForwards", trainId: 2 },
+			60,
+			{ type: "stepForward", trainId: 1 },
+			60,
+		]),
+		scripted("hand-missed-events", missing(), [
+			run,
+			...Array.from(
+				{ length: 7 },
+				(_, i): Script => [
+					1,
+					{ type: "takeControl", trainId: i + 1 },
+					{ type: "moveForwards", trainId: i + 1 },
+					299,
+				],
+			).flat(),
+		]),
+		scripted("hand-split-nowhere", splitNowhere(), [run, 60, 60, 120]),
+		scripted("hand-upright-crossing", upright(), [
+			run,
+			{ type: "toggleCrossing", at: cell(0, 2) },
+			40,
+			{ type: "toggleCrossing", at: cell(1, 2) },
+			20,
+		]),
+		scripted("hand-delays", { ...busy(18), seed: 5 }, [
+			{ type: "setDelayMode", mode: "minor" },
+			run,
+			...repeat(6, [300, CLOSE, 300, CLOSE]),
+			{ type: "setDelayMode", mode: "moderate" },
+			...repeat(6, [300, CLOSE, 300, CLOSE]),
+			{ type: "setDelayMode", mode: "major" },
+			...repeat(9, [300, CLOSE, 300, CLOSE]),
+			{ type: "setDelayMode", mode: "none" },
+			600,
+		]),
+		scripted(
+			"hand-points-and-signal-failures",
+			loop({ points: always, signal: always }, 3),
+			[
+				run,
+				{ type: "setFailureMode", mode: "minor" },
+				{ type: "togglePoints", at: cell(2) },
+				CLOSE,
+				{ type: "setFailureMode", mode: "moderate" },
+				route(1, 8),
+				10,
+				CLOSE,
+				{ type: "togglePoints", at: cell(6) },
+				CLOSE,
+				{ type: "setFailureMode", mode: "none" },
+				{ type: "togglePoints", at: cell(2) },
+				...repeat(30, [420, CLOSE]),
+				route(1, 8),
+				300,
+			],
+		),
+		scripted(
+			"hand-speed-restrictions",
+			{
+				...busy(6),
+				chances: { trackDays: { minor: 0.01, moderate: 0.005, major: 0.002 } },
+				seed: 2,
+			},
+			[
+				{ type: "setFailureMode", mode: "major" },
+				run,
+				...repeat(12, [60, CLOSE]),
+				{ type: "setFailureMode", mode: "none" },
+				...repeat(24, [600, CLOSE]),
+			],
+		),
+		scripted(
+			"hand-train-failures",
+			{ ...busy(3), chances: { trainFailureStepsPerHour: 1 }, seed: 4 },
+			[
+				{ type: "setTrainFailureRate", hours: 300 },
+				run,
+				...repeat(4, [
+					60,
+					CLOSE,
+					{ type: "repairTrain", trainId },
+					{ type: "passRed", trainId },
+					{ type: "takeControl", trainId },
+					{ type: "passRed", trainId },
+					{ type: "repairTrain", trainId },
+					60,
+					CLOSE,
+					{ type: "moveForwards", trainId },
+					{ type: "stepForward", trainId },
+					{ type: "passRed", trainId },
+					{ type: "repairTrain", trainId },
+					{ type: "repairTrain", trainId },
+					{ type: "moveForwards", trainId },
+					10,
+					CLOSE,
+				]),
+				{ type: "restoreTimetable", trainId },
+				...repeat(6, [300, CLOSE]),
+			],
+		),
 	];
 }
