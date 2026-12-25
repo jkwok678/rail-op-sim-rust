@@ -41,6 +41,7 @@ export async function loadWeb(path: string) {
 	const srcUrl = `${pathToFileURL(src).href}/`;
 	const arbitrariesUrl = `${srcUrl}sim/__tests__/arbitraries.ts`;
 	const shimUrl = new URL("./engineShim.ts", import.meta.url).href;
+	const vitestUrl = new URL("./vitestShim.ts", import.meta.url).href;
 
 	registerHooks({
 		resolve(specifier, context, next) {
@@ -48,9 +49,14 @@ export async function loadWeb(path: string) {
 			// why: the test sources build their own engines, so theirs are swapped for recorded ones.
 			if (
 				specifier === "../engine" &&
-				/\/__tests__\/(arbitraries|sim-scenarios)\.ts$/.test(parent)
+				/\/__tests__\/(arbitraries|sim-scenarios|fixtures|\w+\.test)\.ts$/.test(
+					parent,
+				)
 			) {
 				return { url: shimUrl, shortCircuit: true };
+			}
+			if (specifier === "vitest" && parent.startsWith(srcUrl)) {
+				return { url: vitestUrl, shortCircuit: true };
 			}
 			// why: the tool must share the one fast-check the arbitraries are built with.
 			if (specifier === "fast-check") {
@@ -67,6 +73,10 @@ export async function loadWeb(path: string) {
 			return next(specifier, context);
 		},
 		load(url, context, next) {
+			if (url.startsWith(srcUrl) && url.endsWith(".json")) {
+				const source = `export default ${readFileSync(new URL(url), "utf8")}`;
+				return { format: "module", source, shortCircuit: true };
+			}
 			if (!url.startsWith(srcUrl) || !url.endsWith(".ts")) {
 				return next(url, context);
 			}
@@ -138,6 +148,7 @@ export async function loadWeb(path: string) {
 		import("fast-check"),
 	]);
 	engineHooks.real = engine.createEngine;
+	engineHooks.emptyCounters = engine.emptyCounters;
 	return {
 		root,
 		commit: sourceCommit(root),

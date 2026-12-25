@@ -160,6 +160,14 @@ export function record(
 			needs.clear();
 			inner.drainLog();
 			const restarted = engineFrom(web, setup);
+			// why: the replayed engine hands out the snapshot's log lines on its first drain.
+			checkpoints = [checkpoint(restarted, 0, restarted.drainLog())];
+			if (inner.state.run === "running") {
+				// why: a resumed session is always paused.
+				const cmd = { type: "run" } as const;
+				const { result, digest } = take(restarted, { cmd });
+				steps.push({ cmd, ...(result && { result }), digest });
+			}
 			const drift = firstDifference(
 				JSON.parse(canonical(inner.state)),
 				JSON.parse(canonical(restarted.state)),
@@ -167,8 +175,6 @@ export function record(
 			);
 			if (drift) throw new Error(`${name}: a snapshot changes ${drift}`);
 			note(inner.state);
-			// why: the replayed engine hands out the snapshot's log lines on its first drain.
-			checkpoints = [checkpoint(restarted, 0, restarted.drainLog())];
 			inner.drainTimetables();
 		}
 		const taken = take(inner, input);
@@ -219,6 +225,9 @@ export function record(
 	return {
 		engine,
 		finish() {
+			if (watchState && canonical(inner.state) !== seen) {
+				throw new Error(`${name}: the state was written after the last step`);
+			}
 			if (checkpoints.at(-1)?.after !== steps.length) {
 				checkpoints.push(checkpoint(inner, steps.length, pending));
 				pending = [];

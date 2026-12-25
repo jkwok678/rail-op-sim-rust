@@ -7,7 +7,8 @@ checkout.
 
 ```sh
 node tools/recorder/cli.ts record                                  # remakes traces/
-node tools/recorder/cli.ts random --seed 7 --count 500 --out DIR   # new random sessions, for the nightly job
+node tools/recorder/cli.ts random --seed 7 --count 500 --out DIR   # new random sessions, for the weekly job
+node tools/recorder/cli.ts tests --out DIR                         # every session the web engine's own tests play
 node tools/recorder/cli.ts verify FILE...                          # replays traces in the TypeScript engine
 node tools/recorder/cli.ts stats [FILE...]                         # which commands, refusals and log lines they reach
 ```
@@ -35,8 +36,13 @@ same session gives the same bytes.
 
 Sessions are recorded from the reloaded `railway` and `timetable`, so a trace alone reproduces them.
 
-A snapshot is there for random play on the test railways, which writes trains straight into the state before the
-session begins. The session starts from the state after that.
+A snapshot is there for random play on the test railways and for many of the web tests (`test-*`), which write trains
+straight into the state. The session starts from the state after that; if it was running, its first step is `run`, as a
+resumed engine is always paused.
+
+The web tests are played with a stand-in for `vitest` whose expectations all pass, so only the engine's calls count.
+Tests that replace engine modules or draw their setup at random are left out. `chosenTests.ts` lists the ones kept in
+`traces/`: each reached a branch of the engine that no session before it did, found by measuring coverage.
 
 ## Replaying
 
