@@ -12,9 +12,9 @@ use rail_app::{
     art::{ArtLibrary, Rgb},
     camera::{CELL_SIZE, Camera, MAX_ZOOM, MIN_ZOOM, ZOOM_FACTOR, ZOOM_STEP, vec2},
     demo, headcode,
-    map_view::{CACHE_BUDGET, MapView},
+    map_view::{CACHE_BUDGET, MAX_LABEL_SIZE, MapView, Painted, label_size},
     railway::Source,
-    scene::MapScene,
+    scene::{MapScene, SceneLabel},
     shell::{self, Shell},
 };
 use rail_core::map::{HomeView, RailMap};
@@ -364,4 +364,55 @@ fn a_railway_opens_on_its_home_view_and_f_shows_the_whole(cx: &mut TestAppContex
 
     cx.simulate_keystrokes("f");
     assert!(camera(&map, cx).zoom() < home.zoom());
+}
+
+fn labelled(cx: &mut TestAppContext, labels: Vec<SceneLabel>) -> Painted {
+    let (shell, cx) = window(cx, |_| MapScene {
+        labels,
+        ..Default::default()
+    });
+    let map = cx.read(|cx| shell.read(cx).map().clone());
+    cx.read(|cx| map.read(cx).painted())
+}
+
+fn label(text: &str, point_size: f32) -> SceneLabel {
+    SceneLabel {
+        text: text.to_owned(),
+        point_size,
+        underline: true,
+        strikethrough: true,
+        ..Default::default()
+    }
+}
+
+#[gpui_kit::test]
+fn a_label_with_line_breaks_paints_each_line(cx: &mut TestAppContext) {
+    for (text, lines) in [
+        ("Old Street", 1),
+        ("Old\nStreet", 2),
+        ("Old\r\nStreet\rStation", 3),
+        // why: an empty line keeps its place but has nothing to paint.
+        ("Old\n\nStreet\n", 2),
+        ("", 0),
+    ] {
+        let painted = labelled(cx, vec![label(text, 12.0)]);
+        assert_eq!(painted.label_lines, lines, "{text:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_label_of_any_size_is_painted_or_left_out(cx: &mut TestAppContext) {
+    for size in [0.01, 12.0, 1e9, f32::MAX] {
+        let painted = labelled(cx, vec![label("Old\nStreet", size)]);
+        assert_eq!(painted.label_lines, 2, "{size}");
+    }
+    for size in [0.0, -0.0, -12.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let painted = labelled(cx, vec![label("Old\nStreet", size)]);
+        assert_eq!(painted.label_lines, 0, "{size}");
+    }
+    // why: glyphs are only drawn to bitmaps with a real screen, so the limit itself is checked here.
+    let limit = Some(MAX_LABEL_SIZE as f32);
+    assert_eq!(label_size(12.0, 1.5), Some(36.0));
+    assert_eq!(label_size(1e9, MAX_ZOOM), limit);
+    assert_eq!(label_size(f32::MAX, MAX_ZOOM), limit);
 }

@@ -17,6 +17,8 @@ use crate::{
 /// why: room for several zooms of every art file in use, and no more.
 pub const CACHE_BUDGET: usize = 32 * 1024 * 1024;
 const LINE_HEIGHT: f32 = 1.3;
+/// why: each glyph is a bitmap, so a size without a limit runs out of memory. In points.
+pub const MAX_LABEL_SIZE: f64 = 1024.0;
 /// why: a label's point size is given in RailOS pixels, two world pixels each.
 const POINT_TO_PIXEL: f64 = 2.0;
 
@@ -31,6 +33,8 @@ enum Key {
 pub struct Painted {
     pub frames: u64,
     pub cells: usize,
+    /// The lines of text the labels came to, without empty ones.
+    pub label_lines: usize,
     pub headcodes: usize,
     pub cache_bytes: usize,
 }
@@ -217,10 +221,10 @@ impl MapView {
 
         self.cache.begin_frame();
         let mask = ContentMask { bounds };
-        let (cells, headcodes) = window.with_content_mask(Some(mask), |window| {
+        let (cells, label_lines, headcodes) = window.with_content_mask(Some(mask), |window| {
             let cells = self.paint_cells(palette, window);
-            self.paint_labels(window, cx);
-            (cells, self.paint_headcodes(window, cx))
+            let label_lines = self.paint_labels(window, cx);
+            (cells, label_lines, self.paint_headcodes(window, cx))
         });
         for image in self.cache.trim() {
             // why: the only failure is an image that was never uploaded, which needs no dropping.
@@ -229,6 +233,7 @@ impl MapView {
         self.painted = Painted {
             frames: self.painted.frames + 1,
             cells,
+            label_lines,
             headcodes,
             cache_bytes: self.cache.bytes(),
         };
@@ -273,21 +278,24 @@ impl MapView {
         painted
     }
 
-    fn paint_labels(&self, window: &mut Window, cx: &mut App) {
+    fn paint_labels(&self, window: &mut Window, cx: &mut App) -> usize {
         let zoom = self.camera.zoom();
-        let visible = self.camera.visible_cells(self.viewport());
+        let viewport = self.viewport();
         let foreground = cx.theme().foreground;
+        let mut painted = 0;
         for label in &self.scene.labels {
+            let Some(size) = label_size(label.point_size, zoom) else {
+                continue;
+            };
+            let lines = lines_of(&label.text);
+            let line_height = size * LINE_HEIGHT;
+            let half_height = line_height * lines.len() as f32 / 2.;
+            let at = self.camera.grid_to_screen(label.x, label.y);
+            let reach = f64::from(half_height);
             // why: a label runs rightwards, so one starting left of the view may still reach into it.
-            if label.x > f64::from(visible.max_x) + 1.0
-                || label.y > f64::from(visible.max_y) + 1.0
-                || label.y < f64::from(visible.min_y) - 1.0
-            {
+            if at.x > viewport.x || at.y - reach > viewport.y || at.y + reach < 0.0 {
                 continue;
             }
-            let at = self.camera.grid_to_screen(label.x, label.y);
-            let size = px((f64::from(label.point_size) * POINT_TO_PIXEL * zoom) as f32);
-            let line_height = size * LINE_HEIGHT;
             let colour = label.color.map_or(foreground, |Rgb(r, g, b)| {
                 rgb(u32::from_be_bytes([0, r, g, b])).into()
             });
@@ -298,39 +306,47 @@ impl MapView {
             if label.italic {
                 face = face.italic();
             }
-            let run = TextRun {
-                len: label.text.len(),
-                font: face,
-                color: colour,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let line = window.text_system().shape_line(
-                SharedString::from(label.text.clone()),
-                size,
-                &[run],
-                None,
-            );
             let middle = self.bounds.origin + point(px(at.x as f32), px(at.y as f32));
-            let origin = middle - point(px(0.), line_height / 2.);
-            // why: a glyph the system cannot draw loses its label, not the map.
-            let _ = line.paint(origin, line_height, TextAlign::Left, None, window, cx);
-            // why: the web app's lines, in world pixels, so they scale with the text.
-            let thickness = (label.point_size / 8.0).max(1.0);
-            let thick = px((f64::from(thickness) * zoom) as f32);
-            let mut rule = |offset: Pixels| {
-                let corner = middle + point(px(0.), offset - thick / 2.);
-                let bounds = Bounds::new(corner, gpui_kit::size(line.width(), thick));
+            let mut width = px(0.);
+            for (i, text) in lines.into_iter().enumerate() {
+                if text.is_empty() {
+                    continue;
+                }
+                let run = TextRun {
+                    len: text.len(),
+                    font: face.clone(),
+                    color: colour,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = window.text_system().shape_line(
+                    SharedString::from(text.to_owned()),
+                    px(size),
+                    &[run],
+                    None,
+                );
+                let origin = middle + point(px(0.), px(line_height * i as f32 - half_height));
+                // why: a glyph the system cannot draw loses its label, not the map.
+                let _ = line.paint(origin, px(line_height), TextAlign::Left, None, window, cx);
+                width = width.max(line.width());
+                painted += 1;
+            }
+            // why: the web app's lines, an eighth of the point size and never under a world pixel. They go on the whole block, not on each line of text.
+            let thick = (size / 16.).max(zoom as f32);
+            let mut rule = |offset: f32| {
+                let corner = middle + point(px(0.), px(offset - thick / 2.));
+                let bounds = Bounds::new(corner, gpui_kit::size(width, px(thick)));
                 window.paint_quad(fill(bounds, colour));
             };
             if label.strikethrough {
-                rule(px(0.));
+                rule(0.);
             }
             if label.underline {
-                rule(line_height / 2. - thick);
+                rule(half_height - thick);
             }
         }
+        painted
     }
 
     fn paint_headcodes(&mut self, window: &mut Window, cx: &mut App) -> usize {
@@ -378,6 +394,31 @@ impl MapView {
         }
         painted
     }
+}
+
+/// The size a label is painted at, in points, or `None` if it cannot be.
+pub fn label_size(point_size: f32, zoom: f64) -> Option<f32> {
+    let size = f64::from(point_size) * POINT_TO_PIXEL * zoom;
+    (size.is_finite() && size > 0.0).then_some(size.min(MAX_LABEL_SIZE) as f32)
+}
+
+/// The lines of a label, with any of the three line breaks a file may hold.
+fn lines_of(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut rest = text;
+    while let Some((line, after)) = rest.split_once(['\r', '\n']) {
+        lines.push(line);
+        let crlf = rest
+            .get(line.len()..)
+            .is_some_and(|at| at.starts_with("\r\n"));
+        rest = if crlf {
+            after.get(1..).unwrap_or_default()
+        } else {
+            after
+        };
+    }
+    lines.push(rest);
+    lines
 }
 
 fn opaque(colour: Hsla) -> Rgb {
