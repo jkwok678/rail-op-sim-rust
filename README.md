@@ -2,6 +2,16 @@
 
 A desktop version of [rail-op-sim](https://github.com/jkwok678/rail-op-sim) in Rust, with [GPUI Kit](https://github.com/longbridge/gpui-kit) for the interface. It opens the same railway and timetable files as the web app.
 
+## Based on
+
+This is a port of my web app, [rail-op-sim](https://github.com/jkwok678/rail-op-sim). That app is in turn based on Albert Ball's [railway-dot-exe](https://github.com/AlbertBall/railway-dot-exe), better known as Railway Operation Simulator or RailOS. Much of the railway model, the track pieces, the signalling and the timetable structure come from there.
+
+The larger railways and timetables here were converted from ones made by the RailOS community: [Lea Valley Lines](https://github.com/Railway-Op-Sim/GB-Lea-Valley-Lines), [Midland Main Line South](https://github.com/Railway-Op-Sim/GB-Midland-Main-Line-South) and [Llandudno Junction](https://github.com/Railway-Op-Sim/GB-LlandudnoJct).
+
+This project is not run or endorsed by the RailOS team.
+
+## Progress
+
 The plan and progress are in [RUST_PORT_PLAN.md](RUST_PORT_PLAN.md).
 
 ## Running it
@@ -41,4 +51,4 @@ PROPTEST_CASES=5000 cargo test -p rail-sim scenarios
 
 ## Licence
 
-GPL-3.0, as it is derived from RailOS.
+[GPL-3.0](LICENSE), as it is derived from RailOS, which has the same licence.
