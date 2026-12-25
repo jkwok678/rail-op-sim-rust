@@ -13,7 +13,11 @@ publish = false
 
 [workspace.dependencies]
 rail-core = { path = "crates/rail-core" }
+rail-sim = { path = "crates/rail-sim" }
 
+icu_collator = "2"
+indexmap = { version = "2", features = ["serde"] }
+libm = "0.2"
 ryu-js = "1.0.4"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
@@ -47,3 +51,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+
+# why: replaying every recording takes minutes without this. The overflow checks stay on.
+[profile.dev.package.rail-core]
+opt-level = 2
+[profile.dev.package.rail-sim]
+opt-level = 2
+[profile.dev.package.rail-cli]
+opt-level = 2

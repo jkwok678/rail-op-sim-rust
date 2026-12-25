@@ -1,5 +1,23 @@
 //! How pieces join their neighbours, and which preferred directions still hold.
 
+mod linked;
+mod path;
+mod report;
+
+pub use linked::{
+    LinkedTrackPair, LinkedTrackReport, find_all_linked_tracks, find_unpaired_linked_tracks,
+    linked_track_pairs, linked_track_report,
+};
+pub use path::{
+    PathOptions, PreferredDirectionRemovalResult, PreferredDirectionResult,
+    clear_preferred_directions_along_path, find_path_between, resolve_path_directions,
+    set_preferred_directions_along_path,
+};
+pub use report::{
+    ConnectivityReport, DanglingLink, check_all_tracks_connected, connectivity_report,
+    element_needs_name, is_railway_complete,
+};
+
 use super::ids::TrackId;
 use super::rail_map::RailMap;
 use crate::track::{
@@ -39,6 +57,12 @@ pub fn link_offset(link: u8) -> Option<(i32, i32)> {
     LINK_OFFSETS.get(usize::from(link)).copied()
 }
 
+/// The link that points `dx`, `dy` steps away; `None` for the cell itself and any that is not a neighbour.
+pub fn link_index_for_offset(dx: i32, dy: i32) -> Option<u8> {
+    let offset = (dx, dy);
+    (0..=8).find(|&link| link != LINK_CENTRE && link_offset(link) == Some(offset))
+}
+
 /// The link of a linked track that hops to its partner.
 pub fn portal_mouth_link(track: &Track) -> Option<u8> {
     if track.kind() != TrackKind::Linked {
@@ -56,6 +80,11 @@ pub fn neighbor_through_link(map: &RailMap, id: TrackId, link: u8) -> Option<Tra
             _ => None,
         };
     }
+    neighbor_at_link(map, track, link)
+}
+
+/// The piece in the cell a link points to, joined or not.
+fn neighbor_at_link(map: &RailMap, track: &Track, link: u8) -> Option<TrackId> {
     let (dx, dy) = link_offset(link)?;
     let (x, y) = map.neighbor_cell(track.x, track.y, dx, dy)?;
     map.track_id_at(x, y)

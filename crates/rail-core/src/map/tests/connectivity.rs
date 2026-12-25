@@ -136,3 +136,14 @@ fn lets_a_two_way_stretch_end_against_a_one_way_neighbour() {
     assert_eq!(revalidate_preferred_directions(&mut map), 0);
     assert_eq!(pairs(&map, two_way).len(), 2);
 }
+
+#[test]
+fn an_offset_gives_the_link_that_points_there() {
+    for link in (0..=8).filter(|&link| link != 4) {
+        let (dx, dy) = link_offset(link).unwrap();
+        assert_eq!(link_index_for_offset(dx, dy), Some(link));
+    }
+    for (dx, dy) in [(0, 0), (2, 0), (0, -2)] {
+        assert_eq!(link_index_for_offset(dx, dy), None);
+    }
+}
