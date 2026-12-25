@@ -152,12 +152,16 @@ impl Welcome {
             .child(
                 div()
                     .flex()
+                    .flex_1()
+                    .min_w_0()
                     .items_start()
                     .gap_2()
-                    .child(Icon::new(Lucide::RotateCcw).size_5())
+                    .child(Icon::new(Lucide::RotateCcw).size_5().flex_none())
                     .child(
                         div()
                             .flex()
+                            .flex_1()
+                            .min_w_0()
                             .flex_col()
                             .child(
                                 div()
@@ -167,6 +171,7 @@ impl Welcome {
                             )
                             .child(
                                 line("resume-text", text)
+                                    .truncate()
                                     .text_color(cx.theme().muted_foreground)
                                     .test_support(),
                             ),
@@ -174,6 +179,7 @@ impl Welcome {
             )
             .child(
                 Button::new("resume")
+                    .flex_none()
                     .primary()
                     .small()
                     .label("Resume")
