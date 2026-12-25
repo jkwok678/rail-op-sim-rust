@@ -13,9 +13,9 @@ cargo run -p rail-cli -- check path/to/railway.yaml [path/to/timetable.yaml]
 cargo run -p rail-cli -- replay traces/*.json.gz      # plays recorded sessions, and names the first difference
 ```
 
-Pick a railway on the first screen to operate it or switch to Railway mode to build and edit one. In Operate mode, click a signal and then the next one to set a route, and right-click a train for its orders. In Railway mode, place track and elements from the palette, select areas to move, copy, turn or edit speeds and lengths, add labels and background pictures, set the home view, and save the railway or export a PNG image of the map. Press ? for the keys; drag to pan, scroll or pinch to zoom. Sessions save as you play and are offered again at the next start; `--data DIR` keeps saves somewhere else.
+Pick a railway on the first screen to operate it or switch to Railway mode to build and edit one, or to Timetable mode to write its services. In Operate mode, click a signal and then the next one to set a route, and right-click a train for its orders. In Railway mode, place track and elements from the palette, select areas to move, copy, turn or edit speeds and lengths, add labels and background pictures, set the home view, and save the railway or export a PNG image of the map. In Timetable mode, write the services that run on a finished railway, follow the list of problems as you type, analyse the timetable for clashes, and save it or export it as a text list or spreadsheet. Press ? for the keys; drag to pan, scroll or pinch to zoom. Sessions save as you play and are offered again at the next start; `--data DIR` keeps saves somewhere else.
 
-Xcode is not needed. Editing timetables and RailOS import/export come in the next phases.
+Xcode is not needed. RailOS import/export comes in the next phase.
 
 ## Checking it
 
