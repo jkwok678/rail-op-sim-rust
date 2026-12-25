@@ -9,7 +9,8 @@ use indexmap::IndexSet;
 use rail_core::map::connectivity::{ConnectivityReport, connectivity_report};
 use rail_core::map::{NamedRef, RailMap, SerializedMap};
 use rail_core::timetable::{
-    Cell, Timetable, has_errors, is_timetable_document, parse_timetable, validate_timetable,
+    Cell, MAX_RUNS, Timetable, has_errors, is_timetable_document, parse_timetable, run_total,
+    validate_timetable,
 };
 use rail_core::yaml;
 use serde::de::IgnoredAny;
@@ -27,9 +28,6 @@ pub use scenarios::{
 
 /// why: far past the largest railway with its pictures, so only a file that is not one is refused.
 pub(crate) const MAX_DOCUMENT_BYTES: u64 = 100 * 1024 * 1024;
-
-/// why: each run is held in the session and saved with it, so an absurd repeat count would freeze it.
-pub const MAX_RUNS: u64 = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -248,14 +246,6 @@ pub fn open_railway(path: &Path) -> Result<RailwayFile, DocumentError> {
 pub fn open_timetable(path: &Path) -> Result<TimetableFile, DocumentError> {
     let (name, text, format) = read_file(path)?;
     timetable_from_text(&name, &text, format)
-}
-
-/// why: counted, not listed, as the list is what a huge repeat count would make too long.
-pub fn run_total(timetable: &Timetable) -> u64 {
-    timetable.services.iter().fold(0_u64, |total, service| {
-        let repeats = service.repeat.map_or(0, |repeat| repeat.count);
-        total.saturating_add(u64::try_from(repeats).unwrap_or(0).saturating_add(1))
-    })
 }
 
 /// Why a railway and timetable cannot be operated.

@@ -16,7 +16,7 @@ use std::sync::Arc;
 use rail_core::{
     map::RailMap,
     timetable::{
-        ActionKind, Cell, PlacedEntry, Service, ServiceOrder, Timetable, TimetableEntry,
+        Action, ActionKind, Cell, PlacedEntry, Service, ServiceOrder, Timetable, TimetableEntry,
         TimetableIssue, create_empty_timetable, entries_of, validate_timetable,
     },
 };
@@ -154,6 +154,13 @@ impl Shift<'_> {
     }
 }
 
+fn exit_count(timetable: &Timetable, reference: &str, index: usize) -> Option<usize> {
+    match service_in(timetable, reference)?.actions.get(index)? {
+        Action::FinishExit(action) => Some(action.exits.len()),
+        _ => None,
+    }
+}
+
 fn kind_at(timetable: &Timetable, reference: &str, index: usize) -> Option<ActionKind> {
     Some(service_in(timetable, reference)?.actions.get(index)?.kind())
 }
@@ -261,6 +268,11 @@ impl TimetableEditor {
 
     pub fn select_action(&mut self, index: Option<usize>) {
         self.selection.action = index;
+        // why: only the selected action has a form on show, and a map click must not edit one out of sight.
+        let shown = self.selection.service.as_deref();
+        self.pending_cell_pick = self.pending_cell_pick.take().filter(|pick| {
+            Some(pick.service_ref.as_str()) == shown && Some(pick.action_index) == index
+        });
     }
 
     fn select_entry(&mut self, entry: Option<PlacedEntry<'_>>) {
@@ -353,7 +365,12 @@ fn pick_after(
 ) -> Option<PendingCellPick> {
     let at = shift.place(from, to, &pick.service_ref, pick.action_index)?;
     let kind = kind_at(to, &pick.service_ref, at)?;
-    (Some(kind) == kind_at(from, &pick.service_ref, pick.action_index)).then_some(PendingCellPick {
+    // why: the action arrives whole, so which exit went cannot always be told, and the number may now be another's.
+    let lost_exit = pick.exit_index.is_some()
+        && exit_count(to, &pick.service_ref, at)
+            < exit_count(from, &pick.service_ref, pick.action_index);
+    let same_kind = Some(kind) == kind_at(from, &pick.service_ref, pick.action_index);
+    (same_kind && !lost_exit).then_some(PendingCellPick {
         action_index: at,
         ..pick
     })

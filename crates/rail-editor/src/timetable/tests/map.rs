@@ -140,3 +140,112 @@ fn survives_a_save_and_load_issues_and_all() {
     assert_eq!(editor.issues(), []);
     assert_eq!(editor.selected_ref(), Some("1A01"));
 }
+
+/// `1A01` with its third action picking a front cell, then another action before it.
+fn picking_front() -> TimetableEditor {
+    let mut editor = two();
+    editor.add_action("1A01", start_new(), None, Some(1));
+    editor.select_action(Some(1));
+    editor.begin_cell_pick(pick("1A01", 1, PickField::Front));
+    editor
+}
+
+fn start_new() -> Action {
+    action(json!({ "kind": "startNew", "time": t("06:00"),
+        "rear": { "gx": 0, "gy": 0 }, "front": { "gx": 1, "gy": 0 } }))
+}
+
+#[test]
+fn a_pick_is_cancelled_once_its_action_is_no_longer_open() {
+    let leave: [fn(&mut TimetableEditor); 3] = [
+        |editor| editor.select_action(None),
+        |editor| editor.select_action(Some(0)),
+        |editor| {
+            editor.add_action("1A01", start_new(), None, None);
+            editor.select_action(Some(3));
+        },
+    ];
+    for leave in leave {
+        let mut editor = picking_front();
+        leave(&mut editor);
+        assert_eq!(editor.pending_cell_pick(), None);
+        let before = editor.timetable().clone();
+        editor.complete_cell_pick(Cell { gx: 9, gy: 9 }, None);
+        assert!(Arc::ptr_eq(&before, editor.timetable()));
+    }
+}
+
+#[test]
+fn a_pick_is_kept_when_its_action_is_selected_again() {
+    let mut editor = picking_front();
+    editor.select_action(Some(1));
+    assert_eq!(
+        editor.pending_cell_pick(),
+        Some(&pick("1A01", 1, PickField::Front))
+    );
+}
+
+#[test]
+fn a_pick_and_the_selection_follow_an_action_that_moves() {
+    let mut editor = picking_front();
+    editor.remove_action("1A01", 0, None);
+    assert_eq!(editor.selected_action(), Some(0));
+    assert_eq!(
+        editor.pending_cell_pick(),
+        Some(&pick("1A01", 0, PickField::Front))
+    );
+    editor.move_action("1A01", 0, 1, None);
+    assert_eq!(editor.selected_action(), Some(1));
+    // why: selecting the action where it now is must not take the pick away.
+    editor.select_action(Some(1));
+    assert_eq!(
+        editor.pending_cell_pick(),
+        Some(&pick("1A01", 1, PickField::Front))
+    );
+}
+
+fn leaving(time: &str, exits: &[i32]) -> Action {
+    let exits: Vec<_> = exits
+        .iter()
+        .map(|gx| json!({ "gx": gx, "gy": 0 }))
+        .collect();
+    action(json!({ "kind": "finishExit", "time": t(time), "exits": exits }))
+}
+
+/// Picking the second of three exits.
+fn picking_exit() -> TimetableEditor {
+    let mut editor = two();
+    editor.update_action("1A01", 1, leaving("06:30", &[1, 2, 3]), None);
+    editor.select_action(Some(1));
+    editor.begin_cell_pick(PendingCellPick {
+        exit_index: Some(1),
+        ..pick("1A01", 1, PickField::Exit)
+    });
+    editor
+}
+
+#[test]
+fn removing_any_exit_cancels_the_pick_of_one() {
+    for left in [[2, 3], [1, 3], [1, 2]] {
+        let mut editor = picking_exit();
+        editor.update_action("1A01", 1, leaving("06:30", &left), None);
+        assert_eq!(editor.pending_cell_pick(), None, "{left:?}");
+        let before = editor.timetable().clone();
+        editor.complete_cell_pick(Cell { gx: 9, gy: 9 }, None);
+        assert!(Arc::ptr_eq(&before, editor.timetable()), "{left:?}");
+    }
+}
+
+#[test]
+fn a_pick_of_an_exit_outlasts_edits_that_remove_none() {
+    let edits = [
+        leaving("06:30", &[1, 2, 3, 4]),
+        leaving("06:30", &[7, 2, 3]),
+        leaving("06:40", &[1, 2, 3]),
+    ];
+    for edit in edits {
+        let mut editor = picking_exit();
+        editor.update_action("1A01", 1, edit, None);
+        assert!(editor.pending_cell_pick().is_some());
+    }
+}

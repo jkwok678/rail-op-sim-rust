@@ -13,7 +13,8 @@ use gpui_kit::{ScrollDelta, TestAppContext, point, px, test::TestWindowExt as _}
 use rail_core::{
     map::RailMap,
     timetable::{
-        ClashRanges, Timetable, analyse_timetable, create_empty_timetable, timetable_analysis_file,
+        ClashRanges, MAX_RUNS, Repeat, Timetable, analyse_timetable, create_empty_timetable,
+        timetable_analysis_file,
     },
 };
 use serde_json::json;
@@ -231,6 +232,34 @@ fn does_not_run_and_says_why(cx: &mut TestAppContext) {
     assert_eq!(why, "Analyse timetable. Write a timetable first.");
     open.press("analyse-timetable");
     assert!(!open.has("timetable-analysis"));
+}
+
+#[gpui_kit::test]
+fn an_open_analysis_will_not_run_again_over_too_many_runs(cx: &mut TestAppContext) {
+    let mut open = fixture(together("Beta"), cx);
+    open.press("analyse-timetable");
+    let repeat = |count| Repeat {
+        interval_minutes: 5.,
+        headcode_increment: 0,
+        count,
+    };
+    // why: with the other service, one run more than the limit.
+    let count = MAX_RUNS as i64 - 1;
+    open.change(|timetable, map| timetable.set_repeat("1A01", Some(repeat(count)), Some(map)));
+    let (disabled, why) = open.disabled("analyse-again");
+    assert!(disabled);
+    assert_eq!(
+        why,
+        "Analyse timetable. The timetable has more than 20,000 runs in all."
+    );
+    open.press("analyse-again");
+    open.minutes("arrivals", "5");
+    assert!(open.has("analysis-stale"));
+    open.press("save-analysis");
+    assert!(open.saved().is_empty());
+
+    open.change(|timetable, map| timetable.set_repeat("1A01", Some(repeat(1)), Some(map)));
+    assert!(!open.disabled("analyse-again").0);
 }
 
 #[gpui_kit::test]

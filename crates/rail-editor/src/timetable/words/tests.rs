@@ -1,4 +1,4 @@
-use rail_core::timetable::{repeat_group, validate_timetable};
+use rail_core::timetable::{MAX_RUNS, repeat_group, validate_timetable};
 
 use super::*;
 
@@ -76,5 +76,28 @@ fn a_timetable_with_no_services_or_an_error_cannot_be_run() {
     assert_eq!(
         unusable_timetable_reason(&tt, &[]),
         Some("Write a timetable first")
+    );
+}
+
+#[test]
+fn more_runs_than_can_be_written_out_cannot_be_used() {
+    let mut tt = timetable();
+    tt.services.truncate(1);
+    let runs = |tt: &mut Timetable, runs: u64| {
+        tt.services[0].repeat.as_mut().unwrap().count = runs as i64 - 1;
+    };
+    runs(&mut tt, MAX_RUNS);
+    assert_eq!(unusable_timetable_reason(&tt, &[]), None);
+    let group = repeat_group(&tt, "1A01");
+    assert_eq!(refusal_of(group.as_ref(), false), None);
+    runs(&mut tt, MAX_RUNS + 1);
+    assert_eq!(
+        unusable_timetable_reason(&tt, &[]),
+        Some("The timetable has more than 20,000 runs in all")
+    );
+    let group = repeat_group(&tt, "1A01");
+    assert_eq!(
+        refusal_of(group.as_ref(), false).as_deref(),
+        Some("Expanding would give more than 20,000 services")
     );
 }

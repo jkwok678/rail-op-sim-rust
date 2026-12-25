@@ -1,8 +1,8 @@
 //! The short texts the panels make from the timetable.
 
 use rail_core::timetable::{
-    RepeatGroup, Service, SimTime, Timetable, TimetableIssue, action_end_time, action_location,
-    action_time, format_sim_time, has_errors,
+    MAX_RUNS, RepeatGroup, Service, SimTime, Timetable, TimetableIssue, action_end_time,
+    action_location, action_time, format_sim_time, has_errors, run_total,
 };
 
 /// The second line of a service in the list.
@@ -53,7 +53,11 @@ pub fn refusal_of(group: Option<&RepeatGroup<'_>>, has_problems: bool) -> Option
             mismatch.reference
         ));
     }
-    has_problems.then(|| "Fix the timetable's problems before expanding repeats".to_owned())
+    if has_problems {
+        return Some("Fix the timetable's problems before expanding repeats".to_owned());
+    }
+    (group.services_after > MAX_RUNS)
+        .then(|| "Expanding would give more than 20,000 services".to_owned())
 }
 
 /// What expanding the repeats will make.
@@ -71,7 +75,7 @@ pub fn time_before(service: &Service, index: usize) -> Option<SimTime> {
     action_end_time(service.actions.get(index.checked_sub(1)?)?)
 }
 
-/// why: a timetable with a fault in it cannot be run, nor written out run by run.
+/// why: a timetable with a fault in it cannot be run, nor written out run by run, and nor can one with too many runs.
 pub fn unusable_timetable_reason(
     timetable: &Timetable,
     issues: &[TimetableIssue],
@@ -80,6 +84,8 @@ pub fn unusable_timetable_reason(
         Some("Write a timetable first")
     } else if has_errors(issues) {
         Some("Fix the timetable's errors first")
+    } else if run_total(timetable) > MAX_RUNS {
+        Some("The timetable has more than 20,000 runs in all")
     } else {
         None
     }

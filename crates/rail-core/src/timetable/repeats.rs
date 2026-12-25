@@ -2,8 +2,19 @@
 
 use super::service_refs::headcode_of;
 use super::text::split_tail;
-use super::types::Service;
+use super::types::{Service, Timetable};
 use crate::js;
+
+/// why: operating, analysis, export and expanding all make every run, so an absurd repeat count would freeze any of them.
+pub const MAX_RUNS: u64 = 20_000;
+
+/// why: counted, not listed, as the list is what a huge repeat count would make too long.
+pub fn run_total(timetable: &Timetable) -> u64 {
+    timetable.services.iter().fold(0_u64, |total, service| {
+        let repeats = service.repeat.map_or(0, |repeat| repeat.count);
+        total.saturating_add(u64::try_from(repeats).unwrap_or(0).saturating_add(1))
+    })
+}
 
 /// why: `interval_minutes` is minutes and the clock is seconds.
 pub fn repeat_offset(service: &Service, repeat: i64) -> f64 {

@@ -459,3 +459,26 @@ fn a_keystroke_with_fifty_actions_is_quick(cx: &mut TestAppContext) {
     println!("a keystroke, 50 actions: {each:?}");
     assert!(each.as_millis() < 100, "{each:?}");
 }
+
+#[gpui_kit::test]
+fn closing_the_row_stops_picking_its_cell(cx: &mut TestAppContext) {
+    let mut page = open(weekday(), cx);
+    page.select("1A01", Some(0));
+    page.click("action-front-pick");
+    assert!(page.read(|t| t.pending_cell_pick().is_some()));
+    page.click("action-row-0");
+    assert_eq!(page.read(|t| t.pending_cell_pick().cloned()), None);
+}
+
+#[gpui_kit::test]
+fn removing_an_exit_stops_picking_one(cx: &mut TestAppContext) {
+    let mut page = open(weekday(), cx);
+    page.select("1A01", Some(3));
+    page.choose("action-kind-select", "Leave the map");
+    page.click("action-exit-add");
+    page.click("action-exit-add");
+    page.click("action-exit-1-pick");
+    page.click("action-exit-0-remove");
+    assert_eq!(page.read(|t| t.pending_cell_pick().cloned()), None);
+    assert_eq!(page.label("action-exit-0-pick"), "Pick Exit 1 on the map");
+}

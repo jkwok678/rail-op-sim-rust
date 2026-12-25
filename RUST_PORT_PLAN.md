@@ -311,7 +311,7 @@ The rules move to `rail-editor` as plain functions over the document, so they ar
 - **Same exports:** the text list, spreadsheet and analysis of all 12 timetables match the web app's byte for byte, and so do about 50,000 files made from broken copies. `tools/timetable-export-check` compares them.
 - **A session belongs to its timetable:** once the timetable is edited, the session that was running on the old one is neither kept nor resumed.
 - **Speed:** on Lea Valley, with 564 services, an edit and the frame that shows it take about 32 ms in a debug build.
-- **Differs from the web app:** the lists of places and of actions can be searched by typing. The railway and the timetable each remember their own file and format. An unreadable number is marked and not taken up.
+- **Differs from the web app:** the lists of places and of actions can be searched by typing. The railway and the timetable each remember their own file and format. An unreadable number is marked and not taken up. A timetable with more than 20,000 runs cannot be analysed or exported, and repeats that would make more than 20,000 services cannot be expanded, where the web app would freeze. Picking a cell on the map stops when its action is closed or one of its exits is removed, so a click cannot change the wrong one.
 
 **Left for later:** nobody has yet used the editor by hand in the real window.
 

@@ -17,7 +17,7 @@ use rail_app::{
     railway::Source,
     shell::{Shell, TimetableExport},
 };
-use rail_core::timetable::{Action, Timetable};
+use rail_core::timetable::{Action, Repeat, Timetable};
 use rail_editor::timetable::{PendingCellPick, PickField, TimetableEditor};
 use rail_session::{
     documents::{OperateBlocked, SCENARIOS, open_timetable},
@@ -316,6 +316,37 @@ fn the_timetable_is_saved_to_its_file_and_exported(cx: &mut TestAppContext) {
     run(Command::Export(TimetableExport::TextList), cx);
     choose_path(menu.clone(), cx);
     assert!(menu.exists());
+
+    // Far more runs than could ever be made: nothing is written, and the window still draws.
+    let editor = cx.read(|cx| shell.read(cx).app().read(cx).timetable().clone());
+    let held = timetable(&shell, cx);
+    cx.update(|_, cx| {
+        editor.update(cx, |editor, cx| {
+            // why: linked services must repeat alike, so every one is given the same.
+            for service in &held.services {
+                let repeat = Repeat {
+                    interval_minutes: 5.,
+                    headcode_increment: 0,
+                    count: 9_007_199_254_740_991,
+                };
+                editor.set_repeat(&service.reference, Some(repeat), None);
+            }
+            editor.select_service(held.services.first().map(|s| s.reference.as_str()), None);
+            cx.notify();
+        });
+    });
+    frame(cx);
+    for id in ["export-text-list", "export-spreadsheet"] {
+        let why = cx.update(|window, _| window.find(id).description().unwrap().to_owned());
+        assert!(
+            why.ends_with("The timetable has more than 20,000 runs in all."),
+            "{why}"
+        );
+        click(id, cx);
+        assert!(!cx.did_prompt_for_new_path(), "too many runs to write");
+    }
+    run(Command::Export(TimetableExport::Spreadsheet), cx);
+    assert!(!cx.did_prompt_for_new_path(), "too many runs to write");
 
     run(Command::ClearTimetable, cx);
     assert_eq!(said("replace-work", cx), "Clear the timetable?");

@@ -199,3 +199,54 @@ fn knows_a_timetable_from_a_railway() {
         assert!(!is_timetable_document(&other), "{other}");
     }
 }
+
+/// why: a time that is not a number would break the sorts by time.
+#[test]
+fn refuses_numbers_that_are_not_finite() {
+    let yaml = |start: &str, time: &str, interval: &str| {
+        format!(
+            "version: 1\nstartTime: {start}\nservices:\n  - ref: 1A01\n    repeat: {{ intervalMinutes: {interval}, headcodeIncrement: 0, count: 1 }}\n    actions:\n      - {{ kind: changeDirection, time: {time} }}\n"
+        )
+    };
+    let json = |start: &str, time: &str, interval: &str| {
+        format!(
+            r#"{{"version":1,"startTime":{start},"services":[{{"ref":"1A01","repeat":{{"intervalMinutes":{interval},"headcodeIncrement":0,"count":1}},"actions":[{{"kind":"changeDirection","time":{time}}}]}}]}}"#
+        )
+    };
+    let read_yaml = |text: String| {
+        crate::yaml::from_str::<Value>(&text)
+            .ok()
+            .and_then(|value| parse_timetable(value).ok())
+    };
+    let read_json = |text: String| {
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|value| parse_timetable(value).ok())
+    };
+    assert!(read_yaml(yaml("0", "1", "1")).is_some());
+    assert!(read_json(json("0", "1", "1")).is_some());
+    let mut accepted = Vec::new();
+    for bad in [".nan", ".inf", "-.inf", "1e999", "-1e999"] {
+        for (place, text) in [
+            ("start", yaml(bad, "1", "1")),
+            ("action", yaml("0", bad, "1")),
+            ("interval", yaml("0", "1", bad)),
+        ] {
+            if let Some(timetable) = read_yaml(text) {
+                accepted.push(format!("YAML {place} {bad}: {timetable:?}"));
+            }
+        }
+    }
+    for bad in ["1e999", "-1e999"] {
+        for (place, text) in [
+            ("start", json(bad, "1", "1")),
+            ("action", json("0", bad, "1")),
+            ("interval", json("0", "1", bad)),
+        ] {
+            if read_json(text).is_some() {
+                accepted.push(format!("JSON {place} {bad}"));
+            }
+        }
+    }
+    assert_eq!(accepted, Vec::<String>::new());
+}

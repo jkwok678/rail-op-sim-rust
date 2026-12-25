@@ -347,6 +347,25 @@ fn expanding_repeats_says_why_it_cannot(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn repeats_too_many_to_write_out_are_not_expanded(cx: &mut TestAppContext) {
+    let mut document = pair(2);
+    for service in document["services"].as_array_mut().unwrap() {
+        // why: two linked services of 10,001 runs each.
+        service["repeat"] =
+            json!({ "intervalMinutes": 5, "headcodeIncrement": 0, "count": 10_000 });
+    }
+    let mut page = open(document, cx);
+    page.select("1A01", None);
+    assert_eq!(page.value("repeat-count"), "10000");
+    assert_eq!(
+        page.hint("expand"),
+        "Expanding would give more than 20,000 services"
+    );
+    page.click("expand");
+    assert!(!page.has("expand-question"));
+}
+
+#[gpui_kit::test]
 fn a_comment_is_edited_apart_from_the_services(cx: &mut TestAppContext) {
     let mut document = weekday();
     document["comments"] = json!([{ "text": "Down trains", "above": 1 }]);
