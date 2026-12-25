@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e2228"/>
+      <stop offset="100%" stop-color="#0d1014"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#48505c"/>
+      <stop offset="100%" stop-color="#22262c"/>
+    </linearGradient>
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+    <radialGradient id="greenGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="redGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded-square macOS icon body -->
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#bg)" stroke="url(#rim)" stroke-width="10"/>
+
+  <!-- Signalling diagram grid -->
+  <g clip-path="url(#squircle)" stroke="#ffffff" stroke-opacity="0.06" stroke-width="2">
+    <line x1="256" y1="100" x2="256" y2="924"/>
+    <line x1="412" y1="100" x2="412" y2="924"/>
+    <line x1="568" y1="100" x2="568" y2="924"/>
+    <line x1="724" y1="100" x2="724" y2="924"/>
+    <line x1="100" y1="268" x2="924" y2="268"/>
+    <line x1="100" y1="424" x2="924" y2="424"/>
+    <line x1="100" y1="580" x2="924" y2="580"/>
+    <line x1="100" y1="736" x2="924" y2="736"/>
+  </g>
+
+  <!-- Schematic interlocking track layout -->
+  <g clip-path="url(#squircle)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Upper main line (neutral track) -->
+    <line x1="140" y1="424" x2="884" y2="424" stroke="#64748b" stroke-width="34"/>
+    <!-- Lower main line (active cleared route) -->
+    <line x1="140" y1="628" x2="884" y2="628" stroke="#e5e7eb" stroke-width="34"/>
+    <!-- Junction crossover (active route segment highlighted) -->
+    <line x1="364" y1="628" x2="568" y2="424" stroke="#22c55e" stroke-width="34"/>
+    <line x1="568" y1="424" x2="884" y2="424" stroke="#22c55e" stroke-width="34"/>
+    <!-- Track berth markers / sleeper ticks -->
+    <line x1="140" y1="628" x2="352" y2="628" stroke="#e5e7eb" stroke-width="34"/>
+    <!-- Train headcode berth bar on lower approach -->
+    <rect x="196" y="601" width="136" height="54" rx="14" fill="#fafafa"/>
+  </g>
+
+  <!-- Aspect signal post (upper left) -->
+  <g>
+    <circle cx="322" cy="276" r="66" fill="url(#greenGlow)"/>
+    <circle cx="702" cy="744" r="56" fill="url(#redGlow)"/>
+
+    <!-- Proceed signal head -->
+    <rect x="278" y="218" width="88" height="148" rx="44" fill="#090b0e" stroke="#9ca3af" stroke-width="6"/>
+    <circle cx="322" cy="264" r="22" fill="#22c55e"/>
+    <circle cx="322" cy="322" r="18" fill="#1f2937"/>
+
+    <!-- Stop signal head on lower track -->
+    <rect x="664" y="694" width="76" height="128" rx="38" fill="#090b0e" stroke="#9ca3af" stroke-width="6"/>
+    <circle cx="702" cy="734" r="18" fill="#ef4444"/>
+    <circle cx="702" cy="784" r="14" fill="#1f2937"/>
+  </g>
+</svg>
