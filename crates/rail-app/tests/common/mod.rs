@@ -1,6 +1,7 @@
 //! A window on a folder of saves, with a fake engine or a real one.
 
 // why: each test file uses its own part of this.
+#![allow(dead_code)]
 
 use std::{
     cell::{Cell, RefCell},

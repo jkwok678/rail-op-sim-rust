@@ -4,9 +4,11 @@ mod area_panel;
 mod element_panel;
 mod label_dialogs;
 mod palette;
+mod piece_list;
 mod section_panel;
 mod text_panel;
 mod toolbar;
+mod value_fields;
 
 use gpui_kit::{prelude::*, *};
 
