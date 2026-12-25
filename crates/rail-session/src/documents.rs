@@ -9,11 +9,14 @@ use indexmap::IndexSet;
 use rail_core::map::connectivity::{ConnectivityReport, connectivity_report};
 use rail_core::map::{NamedRef, RailMap, SerializedMap};
 use rail_core::timetable::{
-    Cell, Timetable, has_errors, is_timetable_document, parse_timetable, validate_timetable,
+    Cell, MAX_RUNS, Timetable, has_errors, is_timetable_document, parse_timetable, run_total,
+    validate_timetable,
 };
 use rail_core::yaml;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
+
+use crate::saves::AppMode;
 
 mod piece_clipboard;
 mod scenarios;
@@ -25,9 +28,6 @@ pub use scenarios::{
 
 /// why: far past the largest railway with its pictures, so only a file that is not one is refused.
 pub(crate) const MAX_DOCUMENT_BYTES: u64 = 100 * 1024 * 1024;
-
-/// why: each run is held in the session and saved with it, so an absurd repeat count would freeze it.
-pub const MAX_RUNS: u64 = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,6 +209,19 @@ pub fn encode_railway(map: &RailMap, format: DocumentFileFormat) -> Result<Strin
     }
 }
 
+/// The text of a timetable file.
+pub fn encode_timetable(
+    timetable: &Timetable,
+    format: DocumentFileFormat,
+) -> Result<String, String> {
+    match format {
+        DocumentFileFormat::Json => {
+            serde_json::to_string_pretty(timetable).map_err(|error| error.to_string())
+        }
+        DocumentFileFormat::Yaml => timetable.to_yaml().map_err(|error| error.to_string()),
+    }
+}
+
 /// Reads the text of a file that may be either document.
 pub fn parse_document(name: &str, text: &str) -> Result<Document, DocumentError> {
     let format = infer_document_format(Some(name), Some(text));
@@ -235,14 +248,6 @@ pub fn open_timetable(path: &Path) -> Result<TimetableFile, DocumentError> {
     timetable_from_text(&name, &text, format)
 }
 
-/// why: counted, not listed, as the list is what a huge repeat count would make too long.
-pub fn run_total(timetable: &Timetable) -> u64 {
-    timetable.services.iter().fold(0_u64, |total, service| {
-        let repeats = service.repeat.map_or(0, |repeat| repeat.count);
-        total.saturating_add(u64::try_from(repeats).unwrap_or(0).saturating_add(1))
-    })
-}
-
 /// Why a railway and timetable cannot be operated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum OperateBlocked {
@@ -259,21 +264,29 @@ pub enum OperateBlocked {
 }
 
 impl OperateBlocked {
-    /// What the player is told: `Operate is locked — Write a timetable first`.
-    pub fn notice(self) -> String {
-        format!("Operate is locked — {self}")
+    /// What the player is told of a locked mode: `Operate is locked — Write a timetable first`.
+    pub fn notice(self, mode: AppMode) -> String {
+        format!("{} is locked — {self}", mode.label())
+    }
+}
+
+/// Why no timetable can be written for a railway, from its report.
+///
+/// why: services book named platforms and run along preferred directions, so joined is not enough.
+pub fn railway_blocked(report: &ConnectivityReport) -> Option<OperateBlocked> {
+    if report.complete {
+        None
+    } else if report.total == 0 {
+        Some(OperateBlocked::NoRailway)
+    } else {
+        Some(OperateBlocked::Unfinished)
     }
 }
 
 /// why: operate needs a complete railway plus a timetable that has services and no errors.
 pub fn check_operate(map: &RailMap, timetable: &Timetable) -> Result<(), OperateBlocked> {
-    let report = connectivity_report(map);
-    if !report.complete {
-        return Err(if report.total == 0 {
-            OperateBlocked::NoRailway
-        } else {
-            OperateBlocked::Unfinished
-        });
+    if let Some(blocked) = railway_blocked(&connectivity_report(map)) {
+        return Err(blocked);
     }
     if timetable.services.is_empty() {
         return Err(OperateBlocked::NoTimetable);

@@ -183,9 +183,9 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | D4 | Area editing, copy and paste, mirror and rotate | | 2 | D2 | yes |
 | D5 | Text, pictures, home view, map image | | 5 | D2 | yes |
 | **E** | **Timetable editor** | | **about 21** | | |
-| E1 | Service list, all 21 action forms, live validation, undo | | 12 | B2, C1 | 0 |
-| E2 | Cut, copy, paste, shift, sort, reverse, expand | | 4 | E1 | 0 |
-| E3 | Text and spreadsheet export, analysis | | 5 | E1 | 0 |
+| E1 | Service list, all 21 action forms, live validation, undo | | 12 | B2, C1 | yes |
+| E2 | Cut, copy, paste, shift, sort, reverse, expand | | 4 | E1 | yes |
+| E3 | Text and spreadsheet export, analysis | | 5 | E1 | yes |
 | **F** | **Finishing** | | **about 19** | | |
 | F1 | RailOS `.rly` and `.ttb` import, `.ttb` export | 1,750 | 9 | B2 | 0 |
 | F2 | Tutorials, shortcuts list, settings | | 8 | D3, E1 | 0 |
@@ -265,7 +265,7 @@ Old web sessions are **not** opened. They live inside the browser and cannot be 
 
 - **Random recordings** run once a week rather than every night, to keep the CI bill down.
 
-**Left for later:** the text list, spreadsheet and analysis of a timetable (E3). A service with a fraction for its headcode step or repeat count is refused when the file is opened, where the web app opens it and then lists a problem. A save file is checked for its shape and its railway only, which C6 tightened.
+**Left for later:** a service with a fraction for its headcode step or repeat count is refused when the file is opened, where the web app opens it and then lists a problem. A save file is checked for its shape and its railway only, which C6 tightened.
 
 ## C: Operate mode
 
@@ -305,6 +305,15 @@ The rules move to `rail-editor` as plain functions over the document, so they ar
 - **Left for later:** every map label still renders with the bundled Barlow face rather than switching font families, though the chosen family is preserved in the saved file.
 
 **E is done when** the Lea Valley timetable shows the same problems in both apps, and an edited timetable opens in the web app.
+
+**What E showed** (2026-12-25).
+- **Same problems:** every timetable in the repository, on every railway, and 1,002 broken copies give the same problems word for word in both apps. Lea Valley was edited with every kind of action, a comment, a rename and a shift, then saved: the web app's code opens it as YAML and as JSON, and lists the same 29 problems.
+- **Same exports:** the text list, spreadsheet and analysis of all 12 timetables match the web app's byte for byte, and so do about 50,000 files made from broken copies. `tools/timetable-export-check` compares them.
+- **A session belongs to its timetable:** once the timetable is edited, the session that was running on the old one is neither kept nor resumed.
+- **Speed:** on Lea Valley, with 564 services, an edit and the frame that shows it take about 32 ms in a debug build.
+- **Differs from the web app:** the lists of places and of actions can be searched by typing. The railway and the timetable each remember their own file and format. An unreadable number is marked and not taken up. A timetable with more than 20,000 runs cannot be analysed or exported, and repeats that would make more than 20,000 services cannot be expanded, where the web app would freeze. Picking a cell on the map stops when its action is closed or one of its exits is removed, so a click cannot change the wrong one.
+
+**Left for later:** nobody has yet used the editor by hand in the real window.
 
 ## F: Finishing
 

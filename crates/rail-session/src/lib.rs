@@ -24,6 +24,7 @@ pub mod plural;
 pub mod saves;
 pub mod session;
 pub mod shortcuts;
+pub mod timetable_export;
 pub mod track_info;
 pub mod train_dialogs;
 pub mod train_info;

@@ -14,20 +14,27 @@ use rail_session::{documents::OperateBlocked, saves::AppMode, shortcuts::Shortcu
 use super::Shell;
 use crate::commands::Command;
 
-/// `blocked` is why operate cannot be taken up.
+/// Why each gated mode cannot be taken up.
+#[derive(Clone, Copy)]
+pub(super) struct Locked {
+    pub timetable: Option<OperateBlocked>,
+    pub operate: Option<OperateBlocked>,
+}
+
 pub(super) fn mode_switcher(
     mode: AppMode,
-    blocked: Option<OperateBlocked>,
+    locked: Locked,
     cx: &mut Context<Shell>,
 ) -> impl IntoElement + use<> {
     let choice = |id: &'static str, to: AppMode, icon: Lucide, cx: &mut Context<Shell>| {
-        let key = match to {
-            AppMode::Operate => ShortcutId::ModeOperate,
-            AppMode::Railway | AppMode::Timetable => ShortcutId::ModeRailway,
+        let (key, blocked) = match to {
+            AppMode::Railway => (ShortcutId::ModeRailway, None),
+            AppMode::Timetable => (ShortcutId::ModeTimetable, locked.timetable),
+            AppMode::Operate => (ShortcutId::ModeOperate, locked.operate),
         };
-        let reason = (to == AppMode::Operate)
-            .then_some(blocked)
-            .flatten()
+        let active = mode == to;
+        let reason = blocked
+            .filter(|_| !active)
             .map(|blocked| blocked.to_string());
         let locked = reason.is_some();
         // why: the mode keys are off while operating, so a slip cannot end the session.
@@ -38,7 +45,6 @@ pub(super) fn mode_switcher(
                 Command::Key(key).tooltip()
             }
         });
-        let active = mode == to;
         Button::new(id)
             .small()
             .map(|button| {
@@ -59,6 +65,7 @@ pub(super) fn mode_switcher(
             }))
     };
     let railway = choice("mode-railway", AppMode::Railway, Lucide::Route, cx);
+    let timetable = choice("mode-timetable", AppMode::Timetable, Lucide::Clock, cx);
     let operate = choice("mode-operate", AppMode::Operate, Lucide::TrainFront, cx);
     div()
         .absolute()
@@ -81,6 +88,7 @@ pub(super) fn mode_switcher(
                 .bg(cx.theme().background.opacity(0.95))
                 .shadow_sm()
                 .child(railway)
+                .child(timetable)
                 .child(operate)
                 .test_support(),
         )

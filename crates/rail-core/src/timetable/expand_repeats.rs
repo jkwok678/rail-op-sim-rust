@@ -3,7 +3,7 @@
 use indexmap::{IndexMap, IndexSet};
 
 use super::entries::{TimetableEntry, entries_of, with_entries};
-use super::repeats::{repeat_headcode, repeat_offset, repeats_alike};
+use super::repeats::{MAX_RUNS, repeat_headcode, repeat_offset, repeats_alike};
 use super::service_refs::unique_ref;
 use super::shift_service::shift_action;
 use super::text::split_tail;
@@ -23,6 +23,8 @@ pub struct RepeatGroup<'a> {
     pub mismatch: Option<&'a Service>,
     /// why: how many services the group becomes.
     pub total: i64,
+    /// why: how many services the whole timetable would then have.
+    pub services_after: u64,
 }
 
 struct Link<'a> {
@@ -107,18 +109,31 @@ fn placed_group<'a>(timetable: &'a Timetable, reference: &str) -> Option<PlacedG
     Some(group)
 }
 
+impl PlacedGroup<'_> {
+    fn total(&self) -> i64 {
+        self.last_run
+            .saturating_add(1)
+            .saturating_mul(self.services.len() as i64)
+    }
+
+    /// why: counted before anything is made, as a huge count could never be written out.
+    fn services_after(&self, timetable: &Timetable) -> u64 {
+        let kept = timetable.services.len().saturating_sub(self.services.len());
+        (kept as u64).saturating_add(u64::try_from(self.total()).unwrap_or(0))
+    }
+}
+
 /// why: in a valid timetable both ends of a link name each other, so following each service's own links goes both ways. Nothing when the service does not repeat.
 pub fn repeat_group<'a>(timetable: &'a Timetable, reference: &str) -> Option<RepeatGroup<'a>> {
     let group = placed_group(timetable, reference)?;
-    let total = group
-        .last_run
-        .saturating_add(1)
-        .saturating_mul(group.services.len() as i64);
+    let total = group.total();
+    let services_after = group.services_after(timetable);
     Some(RepeatGroup {
         services: group.services.into_values().collect(),
         edges: group.edges.into_values().collect(),
         mismatch: group.mismatch,
         total,
+        services_after,
     })
 }
 
@@ -322,7 +337,7 @@ fn replace_services(
 /// Gives nothing when the service cannot be expanded.
 pub fn expand_repeats(timetable: &Timetable, reference: &str) -> Option<Timetable> {
     let group = placed_group(timetable, reference)?;
-    if group.mismatch.is_some() {
+    if group.mismatch.is_some() || group.services_after(timetable) > MAX_RUNS {
         return None;
     }
     let runs = Runs::new(timetable, &group);

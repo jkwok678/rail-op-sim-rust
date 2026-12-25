@@ -21,7 +21,7 @@ use rail_session::{
 };
 
 use super::{Welcome, backdrop, card, line};
-use crate::railway::Source;
+use crate::{railway::Source, shell::AppModel};
 
 const TITLE: &str = "Rail Ops Sim";
 const DESCRIPTION: &str = "Pick a ready-made railway, or open your own railway and timetable.";
@@ -190,7 +190,13 @@ impl Welcome {
             )
     }
 
-    fn new_railway_card(&self, cx: &mut Context<Self>) -> Div {
+    fn new_card(
+        &self,
+        (title, description): (&'static str, &'static str),
+        (id, label, icon): (&'static str, &'static str, Lucide),
+        start: fn(&mut AppModel, &mut Context<AppModel>),
+        cx: &mut Context<Self>,
+    ) -> Div {
         let booted = self.booted(cx);
         div()
             .flex()
@@ -205,28 +211,23 @@ impl Welcome {
                 div()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Build a railway"),
-                    )
+                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
                     .child(
                         div()
                             .text_color(cx.theme().muted_foreground)
-                            .child("Start with an empty map and lay track, signals and stations."),
+                            .child(description),
                     ),
             )
             .child(
-                Button::new("home-new")
+                Button::new(id)
                     .outline()
                     .small()
-                    .icon(Lucide::FilePlus)
-                    .label("New railway")
+                    .icon(icon)
+                    .label(label)
                     .disabled(!booted)
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         this.clear_problem(cx);
-                        this.app.update(cx, |app, cx| app.new_railway(cx));
+                        this.app.update(cx, start);
                     })),
             )
     }
@@ -392,13 +393,31 @@ impl Welcome {
                     .disabled(!booted)
                     .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
             );
-        let new_railway = self.new_railway_card(cx);
+        let new_railway = self.new_card(
+            (
+                "Build a railway",
+                "Start with an empty map and lay track, signals and stations.",
+            ),
+            ("home-new", "New railway", Lucide::FilePlus),
+            AppModel::new_railway,
+            cx,
+        );
+        let new_timetable = self.new_card(
+            (
+                "Build a timetable",
+                "Write the services that run on a finished railway.",
+            ),
+            ("home-new-timetable", "New timetable", Lucide::Clock),
+            AppModel::new_timetable,
+            cx,
+        );
         let body = div()
             .flex()
             .flex_col()
             .gap_3()
             .children(resume)
             .child(new_railway)
+            .child(new_timetable)
             .children(scenarios)
             .child(upload)
             .child(

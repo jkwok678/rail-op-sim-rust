@@ -379,6 +379,10 @@ impl Action {
         with_action!(self, a => a.warning) == Some(true)
     }
 
+    pub fn set_warning(&mut self, warning: Option<bool>) {
+        with_action!(self, a => a.warning = warning);
+    }
+
     pub(super) fn clear_warning(&mut self) {
         with_action!(self, a => a.warning = None);
     }

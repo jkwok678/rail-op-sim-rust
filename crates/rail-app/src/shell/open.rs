@@ -1,0 +1,182 @@
+//! Reading what the player opens, off the main thread.
+
+use std::{path::PathBuf, sync::Arc};
+
+use gpui_kit::{prelude::*, *};
+use rail_session::{
+    documents::{check_operate, open_timetable},
+    saves::AppMode,
+};
+
+use super::{
+    RailwayDocument, Shell, TimetableDocument,
+    flow::{Ask, FailureAt, NewTimetable, Opened, Railway, asks},
+};
+use crate::railway::{self, OpenError, Source};
+
+impl Shell {
+    /// Loads off the main thread and shows what was opened, ready to operate if
+    /// it can be. If it cannot be loaded, what is open stays and the reason is shown.
+    pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_source(source, None, window, cx);
+    }
+
+    /// Opens what was picked in the file dialog, which leaves the mode as it is.
+    pub(super) fn open_picked(
+        &mut self,
+        mut paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.app.read(cx).mode() == AppMode::Timetable {
+            if let Some(path) = paths.pop() {
+                self.open_timetable_file(path, window, cx);
+            }
+            return;
+        }
+        let names: Vec<_> = paths
+            .iter()
+            .filter_map(|path| path.file_name())
+            .map(|name| name.to_string_lossy())
+            .collect();
+        let ask = Ask::Replace {
+            title: format!("Open {}?", names.join(" and ")),
+            confirm: "Replace and open",
+        };
+        let source = match paths.len() {
+            1 => paths.pop().map(Source::File),
+            _ => Some(Source::Files(paths)),
+        };
+        if let Some(source) = source {
+            self.open_source(source, Some(ask), window, cx);
+        }
+    }
+
+    pub(super) fn open_timetable_file(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.load(FailureAt::Timetable, window, cx, move || {
+            let file = open_timetable(&path)?;
+            Ok(Opened {
+                ask: Ask::Replace {
+                    title: "Open this timetable?".to_owned(),
+                    confirm: "Replace timetable",
+                },
+                session_lost: false,
+                railway: None,
+                timetable: Some(NewTimetable {
+                    timetable: file.timetable,
+                    document: TimetableDocument {
+                        format: file.format,
+                        path: Some(path),
+                    },
+                }),
+                mode: AppMode::Timetable,
+                snapshot: None,
+                from_files: true,
+            })
+        });
+    }
+
+    /// With `picked` the player stays in the mode they are in.
+    pub(super) fn open_source(
+        &mut self,
+        source: Source,
+        picked: Option<Ask>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let app = self.app.read(cx);
+        let held_map = Arc::clone(app.editor().read(cx).map());
+        let held_timetable = Arc::clone(app.timetable().read(cx).timetable());
+        let mode = app.mode();
+        self.load(FailureAt::Window, window, cx, move || {
+            let loaded = railway::load(&source)?;
+            let map = loaded
+                .railway
+                .as_ref()
+                .map_or(&held_map, |railway| &railway.file.map);
+            let timetable = loaded
+                .timetable
+                .as_ref()
+                .map_or(&held_timetable, |file| &file.timetable);
+            let name = loaded.railway.as_ref().map(|railway| &railway.file.name);
+            // why: a railway opened by itself is there to be worked on.
+            let wanted = if loaded.timetable.is_some() {
+                AppMode::Operate
+            } else {
+                AppMode::Railway
+            };
+            let operate = loaded.timetable.is_some()
+                && (name.is_some() || matches!(source, Source::Scenario { .. }))
+                && check_operate(map, timetable).is_ok();
+            let name = name
+                .or(loaded.timetable.as_ref().map(|file| &file.name))
+                .map_or("", String::as_str);
+            let (ask, mode) = match picked {
+                Some(ask) => (ask, mode),
+                None => (asks(name, operate), wanted),
+            };
+            // why: a scenario's timetable has no file of the player's to save to.
+            let timetable_path = loaded.timetable.as_ref().and_then(|file| match &source {
+                Source::File(path) => Some(path.clone()),
+                Source::Files(paths) => paths
+                    .iter()
+                    .rev()
+                    .find(|path| {
+                        path.file_name()
+                            .is_some_and(|name| name.to_string_lossy() == file.name.as_str())
+                    })
+                    .cloned(),
+                Source::Bundled | Source::Scenario { .. } => None,
+            });
+            Ok(Opened {
+                ask,
+                session_lost: false,
+                mode,
+                snapshot: None,
+                from_files: true,
+                timetable: loaded.timetable.map(|file| NewTimetable {
+                    timetable: file.timetable,
+                    document: TimetableDocument {
+                        format: file.format,
+                        path: timetable_path,
+                    },
+                }),
+                railway: loaded.railway.map(|railway| Railway {
+                    map: railway.file.map,
+                    document: RailwayDocument {
+                        name: railway.file.name,
+                        format: railway.file.format,
+                        path: railway.path,
+                    },
+                }),
+            })
+        });
+    }
+
+    pub(super) fn load(
+        &mut self,
+        failure_at: FailureAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        load: impl FnOnce() -> Result<Opened, OpenError> + Send + 'static,
+    ) {
+        self.loading = cx.spawn_in(window, async move |this, cx| {
+            let loaded = cx.background_spawn(async move { load() }).await;
+            // why: this fails only once the window has gone, when there is nothing to show.
+            let _ = this.update_in(cx, |this, window, cx| match loaded {
+                Ok(opened) => this.show(opened, window, cx),
+                Err(error) => match failure_at {
+                    FailureAt::Window => this.set_problem(Some(error.to_string().into()), cx),
+                    FailureAt::Timetable => this.edit_timetable(cx, |timetable, _| {
+                        timetable.set_load_error(Some(error.to_string()));
+                    }),
+                },
+            });
+        });
+    }
+}

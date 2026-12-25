@@ -1,5 +1,5 @@
 use rail_core::map::RailMap;
-use rail_core::timetable::{Repeat, create_empty_timetable};
+use rail_core::timetable::{MAX_RUNS, Repeat, create_empty_timetable};
 
 use super::*;
 
@@ -119,7 +119,7 @@ fn asks_for_the_railway_first_then_services_then_no_errors() {
     let (railway, timetable) = tutorial();
     let empty = create_empty_timetable(0.0);
     let said = |map: &RailMap, timetable: &Timetable| {
-        check_operate(map, timetable).map_err(OperateBlocked::notice)
+        check_operate(map, timetable).map_err(|blocked| blocked.notice(AppMode::Operate))
     };
     assert_eq!(
         said(&RailMap::new(), &empty),
@@ -145,21 +145,15 @@ fn asks_for_the_railway_first_then_services_then_no_errors() {
 fn refuses_more_runs_than_a_session_can_hold() {
     let (railway, timetable) = tutorial();
     let mut huge = timetable.timetable.as_ref().clone();
-    let repeat = |count| {
-        Some(Repeat {
-            interval_minutes: 1.0,
-            headcode_increment: 0,
-            count,
-        })
-    };
-    huge.services[0].repeat = repeat(MAX_RUNS as i64);
+    huge.services[0].repeat = Some(Repeat {
+        interval_minutes: 1.0,
+        headcode_increment: 0,
+        count: MAX_RUNS as i64,
+    });
     assert_eq!(
         check_operate(&railway.map, &huge),
         Err(OperateBlocked::TooManyRuns(MAX_RUNS + 1))
     );
-    huge.services[0].repeat = repeat(i64::MAX);
-    huge.services.push(huge.services[0].clone());
-    assert_eq!(run_total(&huge), u64::MAX);
     assert_eq!(
         OperateBlocked::TooManyRuns(20_001).to_string(),
         "The timetable has 20001 runs in all, and at most 20,000 can be operated"

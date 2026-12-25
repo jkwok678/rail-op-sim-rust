@@ -13,7 +13,10 @@ use gpui_kit::{
 use rail_session::{saves::AppMode, shortcuts::ShortcutId};
 
 use super::Shell;
-use crate::commands::{Command, Pan};
+use crate::{
+    commands::{Command, Pan},
+    platform,
+};
 
 /// How far one press of a pan button moves the map, in points.
 pub const PAN_BUTTON_STEP: f64 = 160.0;
@@ -44,10 +47,15 @@ fn run_button(id: &'static str, command: Command, cx: &mut Context<Shell>) -> Bu
 /// why: loading would swap the map under the running session, so it is dead while operating.
 pub(super) fn open_bar(mode: AppMode, cx: &mut Context<Shell>) -> Div {
     let operating = mode == AppMode::Operate;
-    let tooltip = if operating {
-        "Load \u{2014} leave operate mode to load a railway or timetable".to_owned()
-    } else {
-        Command::Key(ShortcutId::Load).tooltip()
+    let tooltip = match mode {
+        AppMode::Operate => {
+            "Load \u{2014} leave operate mode to load a railway or timetable".to_owned()
+        }
+        AppMode::Timetable => format!(
+            "Load timetable from JSON or YAML ({})",
+            ShortcutId::Load.shortcut().display(platform::IS_MAC)
+        ),
+        AppMode::Railway => Command::Key(ShortcutId::Load).tooltip(),
     };
     let open = Button::new("open")
         .ghost()

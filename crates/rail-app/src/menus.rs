@@ -2,14 +2,14 @@
 
 use gpui_kit::{App, Menu, MenuItem};
 use rail_editor::tools::Tool;
-use rail_session::{documents::SCENARIOS, shortcuts::ShortcutId};
+use rail_session::{documents::SCENARIOS, saves::AppMode, shortcuts::ShortcutId};
 
 use crate::{
     commands::{Command, Quit, Run},
     map_image::{self, ImageKind},
     platform,
     settings::{Settings, ThemeChoice, Toggle},
-    shell::APP_NAME,
+    shell::{APP_NAME, TimetableExport},
 };
 
 /// An entry of a menu.
@@ -88,12 +88,25 @@ pub const TOOLS: &[Item] = &[
     key(Id::ToggleEraseMode),
     Line,
     key(Id::ModeRailway),
+    key(Id::ModeTimetable),
     key(Id::ModeOperate),
+];
+
+pub const TIMETABLE: &[Item] = &[
+    key(Id::PrevService),
+    key(Id::NextService),
+    key(Id::NextIssue),
+    Line,
+    key(Id::MoveActionUp),
+    key(Id::MoveActionDown),
+    key(Id::MoveServiceUp),
+    key(Id::MoveServiceDown),
 ];
 
 /// What the menu bar shows that can change.
 #[derive(Clone, Copy, Default)]
 pub struct MenuState<'a> {
+    pub mode: AppMode,
     pub settings: Settings,
     /// The names of the steps that undo and redo would take.
     pub undo: Option<&'a str>,
@@ -113,6 +126,9 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 | Command::Tool(_)
                 | Command::NewRailway
                 | Command::SaveRailwayAs
+                | Command::SaveTimetableAs
+                | Command::ClearTimetable
+                | Command::Export(_)
                 | Command::SaveImage(_)
                 | Command::Saves
                 | Command::Scenario(_)
@@ -143,20 +159,40 @@ fn file_menu(state: &MenuState<'_>) -> Menu {
     let scenarios = (0..SCENARIOS.len())
         .map(|at| item(Do(Command::Scenario(at)), settings))
         .collect::<Vec<_>>();
-    Menu::new("File").items([
+    let writing = state.mode == AppMode::Timetable;
+    let mut items = vec![
         item(Do(Command::Home), settings),
         MenuItem::separator(),
         item(Do(Command::NewRailway), settings),
+    ];
+    if writing {
+        items.push(item(Do(Command::ClearTimetable), settings));
+    }
+    items.extend([
         item(key(Id::Load), settings),
         MenuItem::submenu(Menu::new("Open Scenario").items(scenarios)),
         MenuItem::separator(),
-        item(key(Id::Save), settings),
-        item(Do(Command::SaveRailwayAs), settings),
+    ]);
+    if writing {
+        items.extend([
+            MenuItem::action("Save Timetable", Run(Command::Key(Id::Save))),
+            item(Do(Command::SaveTimetableAs), settings),
+            item(Do(Command::Export(TimetableExport::TextList)), settings),
+            item(Do(Command::Export(TimetableExport::Spreadsheet)), settings),
+        ]);
+    } else {
+        items.extend([
+            item(key(Id::Save), settings),
+            item(Do(Command::SaveRailwayAs), settings),
+        ]);
+    }
+    items.extend([
         item(Do(Command::Saves), settings),
         MenuItem::submenu(Menu::new(map_image::LABEL).items(images)),
         MenuItem::separator(),
         item(Do(Command::CloseWindow), settings),
-    ])
+    ]);
+    Menu::new("File").items(items)
 }
 
 /// Undo and redo say which step they would take.
@@ -191,6 +227,7 @@ pub fn menu_bar(state: &MenuState<'_>) -> Vec<Menu> {
         file_menu(state),
         edit_menu(state),
         menu("Tools", TOOLS, settings),
+        menu("Timetable", TIMETABLE, settings),
         menu("Session", SESSION, settings),
         menu("Routes", ROUTES, settings),
         menu("View", VIEW, settings),

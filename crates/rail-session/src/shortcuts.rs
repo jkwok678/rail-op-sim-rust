@@ -20,6 +20,7 @@ pub enum ShortcutId {
     ToggleTrainInfo,
     ToggleTrainTimetable,
     ModeRailway,
+    ModeTimetable,
     ModeOperate,
     OperateRunPause,
     OperateSlower,
@@ -32,6 +33,13 @@ pub enum ShortcutId {
     RouteCancel,
     OperateLog,
     OperateActionsDue,
+    PrevService,
+    NextService,
+    NextIssue,
+    MoveActionUp,
+    MoveActionDown,
+    MoveServiceUp,
+    MoveServiceDown,
     ZoomIn,
     ZoomOut,
     FitToView,
@@ -54,6 +62,7 @@ pub enum ShortcutId {
 pub enum ShortcutGroup {
     Mode,
     Operate,
+    Timetable,
     Tools,
     Edit,
     View,
@@ -64,9 +73,10 @@ pub enum ShortcutGroup {
 
 impl ShortcutGroup {
     /// why: the order the reference overlay shows its headings.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Mode,
         Self::Operate,
+        Self::Timetable,
         Self::Tools,
         Self::Edit,
         Self::View,
@@ -79,6 +89,7 @@ impl ShortcutGroup {
         match self {
             Self::Mode => "Mode",
             Self::Operate => "Operate",
+            Self::Timetable => "Timetable",
             Self::Tools => "Tools",
             Self::Edit => "Edit",
             Self::View => "View",
@@ -140,7 +151,7 @@ const fn modified(
 }
 
 impl ShortcutId {
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 50] = [
         Self::ToolSelect,
         Self::ToolAdd,
         Self::ToolText,
@@ -155,6 +166,7 @@ impl ShortcutId {
         Self::ToggleTrainInfo,
         Self::ToggleTrainTimetable,
         Self::ModeRailway,
+        Self::ModeTimetable,
         Self::ModeOperate,
         Self::OperateRunPause,
         Self::OperateSlower,
@@ -167,6 +179,13 @@ impl ShortcutId {
         Self::RouteCancel,
         Self::OperateLog,
         Self::OperateActionsDue,
+        Self::PrevService,
+        Self::NextService,
+        Self::NextIssue,
+        Self::MoveActionUp,
+        Self::MoveActionDown,
+        Self::MoveServiceUp,
+        Self::MoveServiceDown,
         Self::ZoomIn,
         Self::ZoomOut,
         Self::FitToView,
@@ -186,7 +205,7 @@ impl ShortcutId {
     ];
 
     pub fn shortcut(self) -> Shortcut {
-        use ShortcutGroup::{Display, Edit, File, Help, Mode, Operate, Tools, View};
+        use ShortcutGroup::{Display, Edit, File, Help, Mode, Operate, Timetable, Tools, View};
         let id = self;
         match self {
             // why: digits follow the toolbar top to bottom, so 1-6 reads in the same order.
@@ -209,6 +228,7 @@ impl ShortcutId {
             Self::ToggleTrainTimetable => plain(id, "b", &["B"], "Show train timetable", Display),
             // why: one key per mode, so a key always lands in the same place. Letters, because the tools own the digits.
             Self::ModeRailway => plain(id, "r", &["R"], "Railway mode", Mode),
+            Self::ModeTimetable => plain(id, "t", &["T"], "Timetable mode", Mode),
             Self::ModeOperate => plain(id, "o", &["O"], "Operate mode", Mode),
             // why: route kinds use their initials. The railway tools own the digits RailOS used for them.
             Self::OperateRunPause => plain(id, "p", &["P"], "Run / pause the clock", Operate),
@@ -242,6 +262,42 @@ impl ShortcutId {
             ),
             Self::OperateLog => plain(id, "j", &["J"], "Show performance log", Operate),
             Self::OperateActionsDue => plain(id, "k", &["K"], "Show actions due", Operate),
+            // why: Alt+arrows reorder, leaving the plain arrows for panning the map.
+            Self::PrevService => plain(id, "[", &["["], "Previous service", Timetable),
+            Self::NextService => plain(id, "]", &["]"], "Next service", Timetable),
+            Self::NextIssue => plain(id, "n", &["N"], "Next problem", Timetable),
+            Self::MoveActionUp => modified(
+                id,
+                "alt-up",
+                &["\u{2325}", "\u{2191}"],
+                &["Alt", "\u{2191}"],
+                "Move action up",
+                Timetable,
+            ),
+            Self::MoveActionDown => modified(
+                id,
+                "alt-down",
+                &["\u{2325}", "\u{2193}"],
+                &["Alt", "\u{2193}"],
+                "Move action down",
+                Timetable,
+            ),
+            Self::MoveServiceUp => modified(
+                id,
+                "alt-shift-up",
+                &["\u{2325}", "\u{21e7}", "\u{2191}"],
+                &["Alt", "Shift", "\u{2191}"],
+                "Move service up",
+                Timetable,
+            ),
+            Self::MoveServiceDown => modified(
+                id,
+                "alt-shift-down",
+                &["\u{2325}", "\u{21e7}", "\u{2193}"],
+                &["Alt", "Shift", "\u{2193}"],
+                "Move service down",
+                Timetable,
+            ),
             Self::ZoomIn => plain(id, "=", &["="], "Zoom in", View),
             Self::ZoomOut => plain(id, "-", &["-"], "Zoom out", View),
             Self::FitToView => plain(id, "f", &["F"], "Fit to view", View),
@@ -312,12 +368,29 @@ pub struct ShortcutState {
     pub element_selected: bool,
     pub area_selected: bool,
     pub piece_held: bool,
+    /// why: of the document the mode edits, the railway or the timetable.
     pub can_undo: bool,
     pub can_redo: bool,
     /// why: the direction tool stays dead until every link is joined and every portal paired.
     pub railway_connected: bool,
     /// A dialog of the railway editor is asking for text.
     pub edit_dialog_open: bool,
+    pub timetable: TimetableKeys,
+}
+
+/// What the timetable editor's keys would have to act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TimetableKeys {
+    pub can_step: bool,
+    pub can_move_action_up: bool,
+    pub can_move_action_down: bool,
+    pub can_next_issue: bool,
+    pub can_copy: bool,
+    pub can_paste: bool,
+    pub can_move_service_up: bool,
+    pub can_move_service_down: bool,
+    /// why: list keys stay out of a pick on the map, which Escape cancels.
+    pub picking: bool,
 }
 
 /// why: mirrors the buttons' disabled states, so a key cannot do what its button refuses.
@@ -328,8 +401,18 @@ pub fn is_live(id: ShortcutId, state: &ShortcutState) -> bool {
         state.edit_dialog_open || state.operate_dialog_open || state.documents_locked;
     let overlay_open = typing_dialog_open || state.shortcuts_open;
     // why: the map is read-only outside railway mode, so its keys die with the toolbar.
-    let editing = state.mode == AppMode::Railway;
-    let tools_live = !overlay_open && editing;
+    let tools_live = !overlay_open && state.mode == AppMode::Railway;
+    let editing = !overlay_open && state.mode != AppMode::Operate;
+    let timetable = &state.timetable;
+    let in_timetable = state.mode == AppMode::Timetable;
+    let list_live = !overlay_open && in_timetable && !timetable.picking;
+    // why: one set of keys for the map and the timetable, so the mode decides which of them must have something to act on.
+    let clipboard = if in_timetable { list_live } else { tools_live };
+    let can_copy = if in_timetable {
+        timetable.can_copy
+    } else {
+        state.area_selected
+    };
     let operate_live = !overlay_open && state.session_open;
     // why: while a piece is held, Delete could mean the piece or the area it came from.
     let can_delete =
@@ -340,14 +423,20 @@ pub fn is_live(id: ShortcutId, state: &ShortcutState) -> bool {
         | Id::ToolText
         | Id::ToolLink
         | Id::ToolSection
-        | Id::SetHome
-        | Id::Paste => tools_live,
+        | Id::SetHome => tools_live,
+        Id::Paste => clipboard && (!in_timetable || timetable.can_paste),
         Id::ToolDirection => tools_live && state.railway_connected,
         Id::ToggleEraseMode => tools_live && state.direction_tool,
-        Id::Cut | Id::Copy => tools_live && state.area_selected,
+        Id::Cut | Id::Copy => clipboard && can_copy,
         Id::DeleteElement | Id::DeleteElementBackspace => can_delete,
-        Id::Undo => tools_live && state.can_undo,
-        Id::Redo => tools_live && state.can_redo,
+        Id::Undo => editing && state.can_undo,
+        Id::Redo => editing && state.can_redo,
+        Id::PrevService | Id::NextService => list_live && timetable.can_step,
+        Id::NextIssue => list_live && timetable.can_next_issue,
+        Id::MoveActionUp => list_live && timetable.can_move_action_up,
+        Id::MoveActionDown => list_live && timetable.can_move_action_down,
+        Id::MoveServiceUp => list_live && timetable.can_move_service_up,
+        Id::MoveServiceDown => list_live && timetable.can_move_service_down,
         Id::ToggleGrid
         | Id::ToggleLinkHighlights
         | Id::ToggleDirections
@@ -358,9 +447,9 @@ pub fn is_live(id: ShortcutId, state: &ShortcutState) -> bool {
         | Id::ZoomOut
         | Id::FitToView
         | Id::GoHome => !overlay_open,
-        // why: leaving a session throws it away. R sits among the signalling keys, so a slip would end it. The switcher's buttons remain the way out.
-        Id::ModeRailway => !overlay_open && state.mode != AppMode::Operate,
+        // why: leaving a session throws it away. R and T sit among the signalling keys, so a slip would end it. The switcher's buttons remain the way out.
         // why: a gated mode's key stays live, so that the refusal is said.
+        Id::ModeRailway | Id::ModeTimetable => editing,
         Id::ModeOperate => !overlay_open,
         Id::OperateRunPause
         | Id::OperateSlower

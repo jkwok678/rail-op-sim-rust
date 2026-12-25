@@ -1,0 +1,11 @@
+﻿"Timetable: Tutorial;  Start time: 08:00"
+
+"West to East, calling at Elmfield; Mass 100Te; Power 1000kW; Brake force 50Te; Maximum speed 80 km/h"
+,1T01
+
+"Enters at (0, 0)",08:00
+Arrives at Elmfield,08:01
+Departs from Elmfield,08:02
+"Exits railway at (15, 0)",08:03
+
+

@@ -8,7 +8,7 @@ mod piece_list;
 mod section_panel;
 mod text_panel;
 mod toolbar;
-mod value_fields;
+pub(crate) mod value_fields;
 
 use gpui_kit::{prelude::*, *};
 

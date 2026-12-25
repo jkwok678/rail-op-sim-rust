@@ -15,6 +15,7 @@ use crate::{
     map_image::ImageKind,
     platform,
     settings::{ThemeChoice, Toggle},
+    shell::TimetableExport,
 };
 
 /// The key context of the window.
@@ -41,6 +42,11 @@ pub enum Command {
     NewRailway,
     /// Writes the railway to a file picked each time.
     SaveRailwayAs,
+    /// Writes the timetable to a file picked each time.
+    SaveTimetableAs,
+    /// Removes every service and comment, after asking.
+    ClearTimetable,
+    Export(TimetableExport),
     /// Writes a picture of the whole railway to a PNG file.
     SaveImage(ImageKind),
     /// The dialog of saves.
@@ -96,6 +102,9 @@ impl Command {
             Self::Theme(_)
             | Self::NewRailway
             | Self::SaveRailwayAs
+            | Self::SaveTimetableAs
+            | Self::ClearTimetable
+            | Self::Export(_)
             | Self::SaveImage(_)
             | Self::Saves
             | Self::Scenario(_)
@@ -120,6 +129,10 @@ impl Command {
             Self::Tool(tool) => tool.label(),
             Self::NewRailway => "New Railway",
             Self::SaveRailwayAs => "Save Railway As\u{2026}",
+            Self::SaveTimetableAs => "Save Timetable As\u{2026}",
+            Self::ClearTimetable => "Clear Timetable",
+            Self::Export(TimetableExport::TextList) => "Export as a text list (.txt)",
+            Self::Export(TimetableExport::Spreadsheet) => "Export as a spreadsheet (.csv)",
             Self::SaveImage(kind) => kind.label(),
             Self::Saves => "Saves\u{2026}",
             Self::Scenario(at) => SCENARIOS
@@ -163,6 +176,9 @@ impl Command {
                 }
                 Self::SaveRailwayAs => {
                     state.mode == AppMode::Railway && is_live(ShortcutId::Help, state)
+                }
+                Self::SaveTimetableAs | Self::ClearTimetable | Self::Export(_) => {
+                    state.mode == AppMode::Timetable && is_live(ShortcutId::Help, state)
                 }
                 Self::SaveImage(kind) => {
                     (kind != ImageKind::Operating || state.mode == AppMode::Operate)

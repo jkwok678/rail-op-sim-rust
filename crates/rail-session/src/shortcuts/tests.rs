@@ -48,9 +48,114 @@ fn leaves_the_railway_tools_live_only_while_editing_the_railway() {
         };
         assert!(!is_live(id, &operate), "{id:?}");
     }
-    assert!(is_live(Id::ModeRailway, &editing()));
-    assert!(!is_live(Id::ModeRailway, &operating()));
+    for id in [Id::ModeRailway, Id::ModeTimetable] {
+        assert!(is_live(id, &editing()), "{id:?}");
+        assert!(!is_live(id, &operating()), "{id:?}");
+    }
     assert!(is_live(Id::ModeOperate, &editing()));
+}
+
+fn writing(timetable: TimetableKeys) -> ShortcutState {
+    ShortcutState {
+        mode: AppMode::Timetable,
+        timetable,
+        ..editing()
+    }
+}
+
+/// A selected service and action with somewhere to go either way.
+const READY: TimetableKeys = TimetableKeys {
+    can_step: true,
+    can_move_action_up: true,
+    can_move_action_down: true,
+    can_next_issue: true,
+    can_copy: true,
+    can_paste: true,
+    can_move_service_up: true,
+    can_move_service_down: true,
+    picking: false,
+};
+
+const LIST_KEYS: [Id; 7] = [
+    Id::PrevService,
+    Id::NextService,
+    Id::NextIssue,
+    Id::MoveActionUp,
+    Id::MoveActionDown,
+    Id::MoveServiceUp,
+    Id::MoveServiceDown,
+];
+
+const CLIPBOARD_KEYS: [Id; 3] = [Id::Cut, Id::Copy, Id::Paste];
+
+#[test]
+fn takes_every_map_edit_off_the_keyboard_in_timetable_mode() {
+    let state = writing(READY);
+    for id in [
+        Id::ToolAdd,
+        Id::ToolLink,
+        Id::ToolDirection,
+        Id::SetHome,
+        Id::DeleteElement,
+    ] {
+        assert!(!is_live(id, &state), "{id:?}");
+    }
+    for id in [Id::Undo, Id::Redo, Id::ModeRailway, Id::Save, Id::Load] {
+        assert!(is_live(id, &state), "{id:?}");
+    }
+}
+
+#[test]
+fn offers_the_list_keys_only_while_editing_a_timetable() {
+    for id in LIST_KEYS {
+        assert!(is_live(id, &writing(READY)), "{id:?}");
+        assert!(!is_live(id, &writing(TimetableKeys::default())), "{id:?}");
+        let railway = ShortcutState {
+            timetable: READY,
+            ..editing()
+        };
+        assert!(!is_live(id, &railway), "{id:?}");
+    }
+}
+
+#[test]
+fn gives_cut_copy_and_paste_to_the_selected_service_in_timetable_mode() {
+    let area = ShortcutState {
+        area_selected: true,
+        ..writing(TimetableKeys::default())
+    };
+    for id in CLIPBOARD_KEYS {
+        assert!(is_live(id, &writing(READY)), "{id:?}");
+        assert!(!is_live(id, &area), "{id:?}");
+    }
+    let held = writing(TimetableKeys {
+        can_paste: true,
+        ..TimetableKeys::default()
+    });
+    assert!(is_live(Id::Paste, &held));
+    assert!(!is_live(Id::Copy, &held));
+}
+
+#[test]
+fn holds_the_timetable_keys_during_a_pick_and_behind_an_overlay() {
+    let picking = writing(TimetableKeys {
+        picking: true,
+        ..READY
+    });
+    let overlay = ShortcutState {
+        shortcuts_open: true,
+        ..writing(READY)
+    };
+    let locked = ShortcutState {
+        documents_locked: true,
+        ..writing(READY)
+    };
+    for state in [picking, overlay, locked] {
+        for id in LIST_KEYS.into_iter().chain(CLIPBOARD_KEYS) {
+            assert!(!is_live(id, &state), "{id:?} {state:?}");
+        }
+    }
+    assert!(is_live(Id::Escape, &picking));
 }
 
 #[test]
@@ -152,6 +257,12 @@ fn writes_keys_for_each_platform() {
     assert_eq!(Id::Help.shortcut().display(true), "?");
     assert_eq!(Id::ZoomOut.shortcut().keys(true), ["-"]);
     assert_eq!(Id::Escape.shortcut().display(false), "Esc");
+    assert_eq!(Id::ModeTimetable.shortcut().display(true), "T");
+    assert_eq!(Id::MoveActionUp.shortcut().display(false), "Alt+\u{2191}");
+    assert_eq!(
+        Id::MoveServiceDown.shortcut().display(true),
+        "\u{2325} \u{21e7} \u{2193}"
+    );
 }
 
 #[test]

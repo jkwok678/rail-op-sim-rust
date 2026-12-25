@@ -9,6 +9,7 @@ pub mod naming;
 pub mod pieces;
 pub mod pixel_step;
 pub mod pointer;
+pub mod timetable;
 pub mod tools;
 
 pub use editor::Editor;
