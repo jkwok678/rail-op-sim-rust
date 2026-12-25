@@ -2,9 +2,9 @@
 
 use indexmap::{IndexMap, IndexSet};
 
-use crate::graph::{RailGraph, Step, occ_key_of, step_from};
+use crate::graph::{RailGraph, Seg, Step, occ_key_of, step_from};
 use crate::occupancy::lies_against;
-use crate::types::{RunStatus, SimState, TrainId, TrainStatus};
+use crate::types::{RunStatus, SimState, Train, TrainId, TrainStatus};
 
 /// why: built by hand, not with `train_keys`, which keeps only the last train on a shared key.
 pub(super) fn check_occupancy(graph: &RailGraph, state: &SimState, out: &mut Vec<String>) {
@@ -46,11 +46,32 @@ pub(super) fn check_shape(graph: &RailGraph, state: &SimState, out: &mut Vec<Str
     }
 }
 
+/// why: a train may stop on points set against it before it is through them, and turning round then makes that cell its rear.
+fn turned_round_on(graph: &RailGraph, prev: &SimState, train: &Train, seg: Seg) -> bool {
+    let Some(before) = prev.trains.find(train.id) else {
+        return false;
+    };
+    let facing_back = Seg {
+        entry: seg.exit,
+        exit: seg.entry,
+        ..seg
+    };
+    let turned = before.segs.last() == Some(&facing_back) || before.segs.first() == Some(&seg);
+    turned && train.segs.first() == Some(&seg) && lies_against(graph, &prev.lies, seg)
+}
+
 /// why: points cannot move under a train, so any but its front cell lying against it means it ran through them and stayed on.
-pub(super) fn check_derailed(graph: &RailGraph, state: &SimState, out: &mut Vec<String>) {
+pub(super) fn check_derailed(
+    graph: &RailGraph,
+    prev: Option<&SimState>,
+    state: &SimState,
+    out: &mut Vec<String>,
+) {
     for train in &state.trains {
         for &seg in train.segs.iter().rev().skip(1).rev() {
-            if lies_against(graph, &state.lies, seg) {
+            if lies_against(graph, &state.lies, seg)
+                && !prev.is_some_and(|prev| turned_round_on(graph, prev, train, seg))
+            {
                 let id = train.id.0;
                 out.push(format!("I12: train {id} ran through points set against it"));
             }

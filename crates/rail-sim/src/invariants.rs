@@ -63,7 +63,7 @@ pub(crate) fn check_invariants(
     routes::check_locks(graph, prev, state, &mut out);
     routes::check_corners(graph, state, &mut out);
     trains::check_shape(graph, state, &mut out);
-    trains::check_derailed(graph, state, &mut out);
+    trains::check_derailed(graph, prev, state, &mut out);
     routes::check_none_under_train(graph, state, &mut out);
     routes::check_joined(graph, state, &mut out);
     routes::check_ends(graph, state, &mut out);

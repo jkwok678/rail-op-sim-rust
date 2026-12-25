@@ -235,12 +235,14 @@ impl Harness {
         };
         let on_crossing =
             |train: &Train| front(train).is_some_and(|seg| graph[seg.node].crossing.is_some());
-        // why: a stray that comes the other way into the same cell in the same step is the one at fault, as it is when it gets there a step sooner.
+        // why: a stray that comes into a cell the train is in, or was in as the step began, is the one at fault, whether head on or from behind.
         let met_stray = |train: &Train| {
+            let was = before(train).into_iter().flat_map(|before| &before.segs);
+            let held: Vec<_> = train.segs.iter().chain(was).map(|seg| seg.node).collect();
             ran_into.iter().any(|other| {
                 other.id != train.id
                     && !protected_here(other)
-                    && front(other).map(|seg| seg.node) == front(train).map(|seg| seg.node)
+                    && front(other).is_some_and(|seg| held.contains(&seg.node))
             })
         };
         let at_fault =
