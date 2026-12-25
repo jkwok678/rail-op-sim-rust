@@ -1,0 +1,48 @@
+name: CI
+
+# why: runs cost money, so not again on main, and not for documents alone.
+on:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  core:
+    name: Format, engine crates and guards (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the toolchain in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude rail-app --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --exclude rail-app --locked
+      - run: scripts/check-guards.sh
+
+  app:
+    name: App (macOS)
+    # why: macOS minutes are the dearest, so nothing starts until Linux passes.
+    needs: core
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the toolchain in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p rail-app --all-targets --locked -- -D warnings
+      - run: cargo test -p rail-app --locked

@@ -1,0 +1,876 @@
+track STRAIGHTH -1 00000 straightH.svg
+track STRAIGHTH -1 00010 straightH.svg
+track STRAIGHTH -1 00100 straightH.svg levelCrossingH.svg
+track STRAIGHTH -1 00110 straightH.svg levelCrossingH.svg
+track STRAIGHTH -1 01000 straightH.svg platformDownUnset.svg
+track STRAIGHTH -1 01010 straightH.svg platformDownSet.svg
+track STRAIGHTH -1 01100 straightH.svg platformDownUnset.svg levelCrossingH.svg
+track STRAIGHTH -1 01110 straightH.svg platformDownSet.svg levelCrossingH.svg
+track STRAIGHTH -1 10000 straightH.svg platformUpUnset.svg
+track STRAIGHTH -1 10010 straightH.svg platformUpSet.svg
+track STRAIGHTH -1 10100 straightH.svg platformUpUnset.svg levelCrossingH.svg
+track STRAIGHTH -1 10110 straightH.svg platformUpSet.svg levelCrossingH.svg
+track STRAIGHTH -1 11000 straightH.svg platformUpUnset.svg platformDownUnset.svg
+track STRAIGHTH -1 11010 straightH.svg platformUpSet.svg platformDownSet.svg
+track STRAIGHTH -1 11100 straightH.svg platformUpUnset.svg platformDownUnset.svg levelCrossingH.svg
+track STRAIGHTH -1 11110 straightH.svg platformUpSet.svg platformDownSet.svg levelCrossingH.svg
+track STRAIGHTV -1 00000 straightV.svg
+track STRAIGHTV -1 00010 straightV.svg
+track STRAIGHTV -1 00100 straightV.svg levelCrossingV.svg
+track STRAIGHTV -1 00110 straightV.svg levelCrossingV.svg
+track STRAIGHTV -1 01000 straightV.svg platformRightUnset.svg
+track STRAIGHTV -1 01010 straightV.svg platformRightSet.svg
+track STRAIGHTV -1 01100 straightV.svg platformRightUnset.svg levelCrossingV.svg
+track STRAIGHTV -1 01110 straightV.svg platformRightSet.svg levelCrossingV.svg
+track STRAIGHTV -1 10000 straightV.svg platformLeftUnset.svg
+track STRAIGHTV -1 10010 straightV.svg platformLeftSet.svg
+track STRAIGHTV -1 10100 straightV.svg platformLeftUnset.svg levelCrossingV.svg
+track STRAIGHTV -1 10110 straightV.svg platformLeftSet.svg levelCrossingV.svg
+track STRAIGHTV -1 11000 straightV.svg platformLeftUnset.svg platformRightUnset.svg
+track STRAIGHTV -1 11010 straightV.svg platformLeftSet.svg platformRightSet.svg
+track STRAIGHTV -1 11100 straightV.svg platformLeftUnset.svg platformRightUnset.svg levelCrossingV.svg
+track STRAIGHTV -1 11110 straightV.svg platformLeftSet.svg platformRightSet.svg levelCrossingV.svg
+track STRAIGHTLEFTUP -1 00000 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 00010 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 00100 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 00110 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 01000 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 01010 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 01100 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 01110 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 10000 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 10010 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 10100 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 10110 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 11000 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 11010 straightLeftUp.svg
+track STRAIGHTLEFTUP -1 11100 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTLEFTUP -1 11110 straightLeftUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 00000 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 00010 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 00100 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 00110 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 01000 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 01010 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 01100 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 01110 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 10000 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 10010 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 10100 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 10110 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 11000 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 11010 straightRightUp.svg
+track STRAIGHTRIGHTUP -1 11100 straightRightUp.svg levelCrossingIcon.svg
+track STRAIGHTRIGHTUP -1 11110 straightRightUp.svg levelCrossingIcon.svg
+track DIRECTEDLEFT -1 00000 directLeft.svg
+track DIRECTEDLEFT -1 00010 directLeft.svg
+track DIRECTEDLEFT -1 01000 directLeft.svg platformDownUnset.svg
+track DIRECTEDLEFT -1 01010 directLeft.svg platformDownSet.svg
+track DIRECTEDLEFT -1 10000 directLeft.svg platformUpUnset.svg
+track DIRECTEDLEFT -1 10010 directLeft.svg platformUpSet.svg
+track DIRECTEDLEFT -1 11000 directLeft.svg platformUpUnset.svg platformDownUnset.svg
+track DIRECTEDLEFT -1 11010 directLeft.svg platformUpSet.svg platformDownSet.svg
+track DIRECTEDRIGHT -1 00000 directRight.svg
+track DIRECTEDRIGHT -1 00010 directRight.svg
+track DIRECTEDRIGHT -1 01000 directRight.svg platformDownUnset.svg
+track DIRECTEDRIGHT -1 01010 directRight.svg platformDownSet.svg
+track DIRECTEDRIGHT -1 10000 directRight.svg platformUpUnset.svg
+track DIRECTEDRIGHT -1 10010 directRight.svg platformUpSet.svg
+track DIRECTEDRIGHT -1 11000 directRight.svg platformUpUnset.svg platformDownUnset.svg
+track DIRECTEDRIGHT -1 11010 directRight.svg platformUpSet.svg platformDownSet.svg
+track DIRECTEDDOWN -1 00000 directDown.svg
+track DIRECTEDDOWN -1 00010 directDown.svg
+track DIRECTEDDOWN -1 01000 directDown.svg platformRightUnset.svg
+track DIRECTEDDOWN -1 01010 directDown.svg platformRightSet.svg
+track DIRECTEDDOWN -1 10000 directDown.svg platformLeftUnset.svg
+track DIRECTEDDOWN -1 10010 directDown.svg platformLeftSet.svg
+track DIRECTEDDOWN -1 11000 directDown.svg platformLeftUnset.svg platformRightUnset.svg
+track DIRECTEDDOWN -1 11010 directDown.svg platformLeftSet.svg platformRightSet.svg
+track DIRECTEDUP -1 00000 directUp.svg
+track DIRECTEDUP -1 00010 directUp.svg
+track DIRECTEDUP -1 01000 directUp.svg platformRightUnset.svg
+track DIRECTEDUP -1 01010 directUp.svg platformRightSet.svg
+track DIRECTEDUP -1 10000 directUp.svg platformLeftUnset.svg
+track DIRECTEDUP -1 10010 directUp.svg platformLeftSet.svg
+track DIRECTEDUP -1 11000 directUp.svg platformLeftUnset.svg platformRightUnset.svg
+track DIRECTEDUP -1 11010 directUp.svg platformLeftSet.svg platformRightSet.svg
+track DIRECTEDLEFTUP -1 00000 directLeftUp.svg
+track DIRECTEDLEFTUP -1 00010 directLeftUp.svg
+track DIRECTEDLEFTUP -1 01000 directLeftUp.svg
+track DIRECTEDLEFTUP -1 01010 directLeftUp.svg
+track DIRECTEDLEFTUP -1 10000 directLeftUp.svg
+track DIRECTEDLEFTUP -1 10010 directLeftUp.svg
+track DIRECTEDLEFTUP -1 11000 directLeftUp.svg
+track DIRECTEDLEFTUP -1 11010 directLeftUp.svg
+track DIRECTEDRIGHTUP -1 00000 directRightUp.svg
+track DIRECTEDRIGHTUP -1 00010 directRightUp.svg
+track DIRECTEDRIGHTUP -1 01000 directRightUp.svg
+track DIRECTEDRIGHTUP -1 01010 directRightUp.svg
+track DIRECTEDRIGHTUP -1 10000 directRightUp.svg
+track DIRECTEDRIGHTUP -1 10010 directRightUp.svg
+track DIRECTEDRIGHTUP -1 11000 directRightUp.svg
+track DIRECTEDRIGHTUP -1 11010 directRightUp.svg
+track DIRECTEDLEFTDOWN -1 00000 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 00010 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 01000 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 01010 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 10000 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 10010 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 11000 directLeftDown.svg
+track DIRECTEDLEFTDOWN -1 11010 directLeftDown.svg
+track DIRECTEDRIGHTDOWN -1 00000 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 00010 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 01000 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 01010 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 10000 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 10010 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 11000 directRightDown.svg
+track DIRECTEDRIGHTDOWN -1 11010 directRightDown.svg
+track TIGHTCURVE1 -1 00000 tightCurve1.svg
+track TIGHTCURVE1 -1 00010 tightCurve1.svg
+track TIGHTCURVE2 -1 00000 tightCurve2.svg
+track TIGHTCURVE2 -1 00010 tightCurve2.svg
+track TIGHTCURVE3 -1 00000 tightCurve3.svg
+track TIGHTCURVE3 -1 00010 tightCurve3.svg
+track TIGHTCURVE4 -1 00000 tightCurve4.svg
+track TIGHTCURVE4 -1 00010 tightCurve4.svg
+track CURVE1 -1 00000 curve1.svg
+track CURVE1 -1 00010 curve1.svg
+track CURVE2 -1 00000 curve2.svg
+track CURVE2 -1 00010 curve2.svg
+track CURVE3 -1 00000 curve3.svg
+track CURVE3 -1 00010 curve3.svg
+track CURVE4 -1 00000 curve4.svg
+track CURVE4 -1 00010 curve4.svg
+track CURVE5 -1 00000 curve5.svg
+track CURVE5 -1 00010 curve5.svg
+track CURVE6 -1 00000 curve6.svg
+track CURVE6 -1 00010 curve6.svg
+track CURVE7 -1 00000 curve7.svg
+track CURVE7 -1 00010 curve7.svg
+track CURVE8 -1 00000 curve8.svg
+track CURVE8 -1 00010 curve8.svg
+track LINKLEFT -1 00000 linkLeftUnset.svg
+track LINKLEFT -1 00001 linkLeftSet.svg
+track LINKLEFT -1 00010 linkLeftUnset.svg
+track LINKLEFT -1 00011 linkLeftSet.svg
+track LINKRIGHT -1 00000 linkRightUnset.svg
+track LINKRIGHT -1 00001 linkRightSet.svg
+track LINKRIGHT -1 00010 linkRightUnset.svg
+track LINKRIGHT -1 00011 linkRightSet.svg
+track LINKDOWN -1 00000 linkDownUnset.svg
+track LINKDOWN -1 00001 linkDownSet.svg
+track LINKDOWN -1 00010 linkDownUnset.svg
+track LINKDOWN -1 00011 linkDownSet.svg
+track LINKUP -1 00000 linkUpUnset.svg
+track LINKUP -1 00001 linkUpSet.svg
+track LINKUP -1 00010 linkUpUnset.svg
+track LINKUP -1 00011 linkUpSet.svg
+track LINKLEFTUP -1 00000 linkLeftUpUnset.svg
+track LINKLEFTUP -1 00001 linkLeftUpSet.svg
+track LINKLEFTUP -1 00010 linkLeftUpUnset.svg
+track LINKLEFTUP -1 00011 linkLeftUpSet.svg
+track LINKRIGHTUP -1 00000 linkRightUpUnset.svg
+track LINKRIGHTUP -1 00001 linkRightUpSet.svg
+track LINKRIGHTUP -1 00010 linkRightUpUnset.svg
+track LINKRIGHTUP -1 00011 linkRightUpSet.svg
+track LINKLEFTDOWN -1 00000 linkLeftDownUnset.svg
+track LINKLEFTDOWN -1 00001 linkLeftDownSet.svg
+track LINKLEFTDOWN -1 00010 linkLeftDownUnset.svg
+track LINKLEFTDOWN -1 00011 linkLeftDownSet.svg
+track LINKRIGHTDOWN -1 00000 linkRightDownUnset.svg
+track LINKRIGHTDOWN -1 00001 linkRightDownSet.svg
+track LINKRIGHTDOWN -1 00010 linkRightDownUnset.svg
+track LINKRIGHTDOWN -1 00011 linkRightDownSet.svg
+track EXITLEFT -1 00000 exitLeft.svg
+track EXITLEFT -1 00010 exitLeft.svg
+track EXITRIGHT -1 00000 exitRight.svg
+track EXITRIGHT -1 00010 exitRight.svg
+track EXITDOWN -1 00000 exitDown.svg
+track EXITDOWN -1 00010 exitDown.svg
+track EXITUP -1 00000 exitUp.svg
+track EXITUP -1 00010 exitUp.svg
+track EXITLEFTUP -1 00000 exitLeftUp.svg
+track EXITLEFTUP -1 00010 exitLeftUp.svg
+track EXITRIGHTUP -1 00000 exitRightUp.svg
+track EXITRIGHTUP -1 00010 exitRightUp.svg
+track EXITLEFTDOWN -1 00000 exitLeftDown.svg
+track EXITLEFTDOWN -1 00010 exitLeftDown.svg
+track EXITRIGHTDOWN -1 00000 exitRightDown.svg
+track EXITRIGHTDOWN -1 00010 exitRightDown.svg
+track BUFFERLEFT -1 00000 bufferLeft.svg
+track BUFFERLEFT -1 00010 bufferLeft.svg
+track BUFFERLEFT -1 01000 bufferLeft.svg platformDownUnset.svg
+track BUFFERLEFT -1 01010 bufferLeft.svg platformDownSet.svg
+track BUFFERLEFT -1 10000 bufferLeft.svg platformUpUnset.svg
+track BUFFERLEFT -1 10010 bufferLeft.svg platformUpSet.svg
+track BUFFERLEFT -1 11000 bufferLeft.svg platformUpUnset.svg platformDownUnset.svg
+track BUFFERLEFT -1 11010 bufferLeft.svg platformUpSet.svg platformDownSet.svg
+track BUFFERRIGHT -1 00000 bufferRight.svg
+track BUFFERRIGHT -1 00010 bufferRight.svg
+track BUFFERRIGHT -1 01000 bufferRight.svg platformDownUnset.svg
+track BUFFERRIGHT -1 01010 bufferRight.svg platformDownSet.svg
+track BUFFERRIGHT -1 10000 bufferRight.svg platformUpUnset.svg
+track BUFFERRIGHT -1 10010 bufferRight.svg platformUpSet.svg
+track BUFFERRIGHT -1 11000 bufferRight.svg platformUpUnset.svg platformDownUnset.svg
+track BUFFERRIGHT -1 11010 bufferRight.svg platformUpSet.svg platformDownSet.svg
+track BUFFERDOWN -1 00000 bufferDown.svg
+track BUFFERDOWN -1 00010 bufferDown.svg
+track BUFFERDOWN -1 01000 bufferDown.svg platformRightUnset.svg
+track BUFFERDOWN -1 01010 bufferDown.svg platformRightSet.svg
+track BUFFERDOWN -1 10000 bufferDown.svg platformLeftUnset.svg
+track BUFFERDOWN -1 10010 bufferDown.svg platformLeftSet.svg
+track BUFFERDOWN -1 11000 bufferDown.svg platformLeftUnset.svg platformRightUnset.svg
+track BUFFERDOWN -1 11010 bufferDown.svg platformLeftSet.svg platformRightSet.svg
+track BUFFERUP -1 00000 bufferUp.svg
+track BUFFERUP -1 00010 bufferUp.svg
+track BUFFERUP -1 01000 bufferUp.svg platformRightUnset.svg
+track BUFFERUP -1 01010 bufferUp.svg platformRightSet.svg
+track BUFFERUP -1 10000 bufferUp.svg platformLeftUnset.svg
+track BUFFERUP -1 10010 bufferUp.svg platformLeftSet.svg
+track BUFFERUP -1 11000 bufferUp.svg platformLeftUnset.svg platformRightUnset.svg
+track BUFFERUP -1 11010 bufferUp.svg platformLeftSet.svg platformRightSet.svg
+track BUFFERLEFTUP -1 00000 bufferLeftUp.svg
+track BUFFERLEFTUP -1 00010 bufferLeftUp.svg
+track BUFFERLEFTUP -1 01000 bufferLeftUp.svg
+track BUFFERLEFTUP -1 01010 bufferLeftUp.svg
+track BUFFERLEFTUP -1 10000 bufferLeftUp.svg
+track BUFFERLEFTUP -1 10010 bufferLeftUp.svg
+track BUFFERLEFTUP -1 11000 bufferLeftUp.svg
+track BUFFERLEFTUP -1 11010 bufferLeftUp.svg
+track BUFFERRIGHTUP -1 00000 bufferRightUp.svg
+track BUFFERRIGHTUP -1 00010 bufferRightUp.svg
+track BUFFERRIGHTUP -1 01000 bufferRightUp.svg
+track BUFFERRIGHTUP -1 01010 bufferRightUp.svg
+track BUFFERRIGHTUP -1 10000 bufferRightUp.svg
+track BUFFERRIGHTUP -1 10010 bufferRightUp.svg
+track BUFFERRIGHTUP -1 11000 bufferRightUp.svg
+track BUFFERRIGHTUP -1 11010 bufferRightUp.svg
+track BUFFERLEFTDOWN -1 00000 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 00010 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 01000 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 01010 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 10000 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 10010 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 11000 bufferLeftDown.svg
+track BUFFERLEFTDOWN -1 11010 bufferLeftDown.svg
+track BUFFERRIGHTDOWN -1 00000 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 00010 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 01000 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 01010 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 10000 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 10010 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 11000 bufferRightDown.svg
+track BUFFERRIGHTDOWN -1 11010 bufferRightDown.svg
+track SIGNALLEFT 1 00000 shuntLeftRed.svg
+track SIGNALLEFT 1 00010 shuntLeftRed.svg
+track SIGNALLEFT 1 01000 shuntLeftRed.svg platformDownUnset.svg
+track SIGNALLEFT 1 01010 shuntLeftRed.svg platformDownSet.svg
+track SIGNALLEFT 1 10000 shuntLeftRed.svg platformUpUnset.svg
+track SIGNALLEFT 1 10010 shuntLeftRed.svg platformUpSet.svg
+track SIGNALLEFT 1 11000 shuntLeftRed.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALLEFT 1 11010 shuntLeftRed.svg platformUpSet.svg platformDownSet.svg
+track SIGNALLEFT 2 00000 signalLeft.svg
+track SIGNALLEFT 2 00010 signalLeft.svg
+track SIGNALLEFT 2 01000 signalLeft.svg platformDownUnset.svg
+track SIGNALLEFT 2 01010 signalLeft.svg platformDownSet.svg
+track SIGNALLEFT 2 10000 signalLeft.svg platformUpUnset.svg
+track SIGNALLEFT 2 10010 signalLeft.svg platformUpSet.svg
+track SIGNALLEFT 2 11000 signalLeft.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALLEFT 2 11010 signalLeft.svg platformUpSet.svg platformDownSet.svg
+track SIGNALLEFT 3 00000 signalLeft.svg
+track SIGNALLEFT 3 00010 signalLeft.svg
+track SIGNALLEFT 3 01000 signalLeft.svg platformDownUnset.svg
+track SIGNALLEFT 3 01010 signalLeft.svg platformDownSet.svg
+track SIGNALLEFT 3 10000 signalLeft.svg platformUpUnset.svg
+track SIGNALLEFT 3 10010 signalLeft.svg platformUpSet.svg
+track SIGNALLEFT 3 11000 signalLeft.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALLEFT 3 11010 signalLeft.svg platformUpSet.svg platformDownSet.svg
+track SIGNALLEFT 4 00000 signalLeft.svg
+track SIGNALLEFT 4 00010 signalLeft.svg
+track SIGNALLEFT 4 01000 signalLeft.svg platformDownUnset.svg
+track SIGNALLEFT 4 01010 signalLeft.svg platformDownSet.svg
+track SIGNALLEFT 4 10000 signalLeft.svg platformUpUnset.svg
+track SIGNALLEFT 4 10010 signalLeft.svg platformUpSet.svg
+track SIGNALLEFT 4 11000 signalLeft.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALLEFT 4 11010 signalLeft.svg platformUpSet.svg platformDownSet.svg
+track SIGNALRIGHT 1 00000 shuntRightRed.svg
+track SIGNALRIGHT 1 00010 shuntRightRed.svg
+track SIGNALRIGHT 1 01000 shuntRightRed.svg platformDownUnset.svg
+track SIGNALRIGHT 1 01010 shuntRightRed.svg platformDownSet.svg
+track SIGNALRIGHT 1 10000 shuntRightRed.svg platformUpUnset.svg
+track SIGNALRIGHT 1 10010 shuntRightRed.svg platformUpSet.svg
+track SIGNALRIGHT 1 11000 shuntRightRed.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALRIGHT 1 11010 shuntRightRed.svg platformUpSet.svg platformDownSet.svg
+track SIGNALRIGHT 2 00000 signalRight.svg
+track SIGNALRIGHT 2 00010 signalRight.svg
+track SIGNALRIGHT 2 01000 signalRight.svg platformDownUnset.svg
+track SIGNALRIGHT 2 01010 signalRight.svg platformDownSet.svg
+track SIGNALRIGHT 2 10000 signalRight.svg platformUpUnset.svg
+track SIGNALRIGHT 2 10010 signalRight.svg platformUpSet.svg
+track SIGNALRIGHT 2 11000 signalRight.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALRIGHT 2 11010 signalRight.svg platformUpSet.svg platformDownSet.svg
+track SIGNALRIGHT 3 00000 signalRight.svg
+track SIGNALRIGHT 3 00010 signalRight.svg
+track SIGNALRIGHT 3 01000 signalRight.svg platformDownUnset.svg
+track SIGNALRIGHT 3 01010 signalRight.svg platformDownSet.svg
+track SIGNALRIGHT 3 10000 signalRight.svg platformUpUnset.svg
+track SIGNALRIGHT 3 10010 signalRight.svg platformUpSet.svg
+track SIGNALRIGHT 3 11000 signalRight.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALRIGHT 3 11010 signalRight.svg platformUpSet.svg platformDownSet.svg
+track SIGNALRIGHT 4 00000 signalRight.svg
+track SIGNALRIGHT 4 00010 signalRight.svg
+track SIGNALRIGHT 4 01000 signalRight.svg platformDownUnset.svg
+track SIGNALRIGHT 4 01010 signalRight.svg platformDownSet.svg
+track SIGNALRIGHT 4 10000 signalRight.svg platformUpUnset.svg
+track SIGNALRIGHT 4 10010 signalRight.svg platformUpSet.svg
+track SIGNALRIGHT 4 11000 signalRight.svg platformUpUnset.svg platformDownUnset.svg
+track SIGNALRIGHT 4 11010 signalRight.svg platformUpSet.svg platformDownSet.svg
+track SIGNALDOWN 1 00000 shuntDownRed.svg
+track SIGNALDOWN 1 00010 shuntDownRed.svg
+track SIGNALDOWN 1 01000 shuntDownRed.svg platformRightUnset.svg
+track SIGNALDOWN 1 01010 shuntDownRed.svg platformRightSet.svg
+track SIGNALDOWN 1 10000 shuntDownRed.svg platformLeftUnset.svg
+track SIGNALDOWN 1 10010 shuntDownRed.svg platformLeftSet.svg
+track SIGNALDOWN 1 11000 shuntDownRed.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALDOWN 1 11010 shuntDownRed.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALDOWN 2 00000 signalDown.svg
+track SIGNALDOWN 2 00010 signalDown.svg
+track SIGNALDOWN 2 01000 signalDown.svg platformRightUnset.svg
+track SIGNALDOWN 2 01010 signalDown.svg platformRightSet.svg
+track SIGNALDOWN 2 10000 signalDown.svg platformLeftUnset.svg
+track SIGNALDOWN 2 10010 signalDown.svg platformLeftSet.svg
+track SIGNALDOWN 2 11000 signalDown.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALDOWN 2 11010 signalDown.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALDOWN 3 00000 signalDown.svg
+track SIGNALDOWN 3 00010 signalDown.svg
+track SIGNALDOWN 3 01000 signalDown.svg platformRightUnset.svg
+track SIGNALDOWN 3 01010 signalDown.svg platformRightSet.svg
+track SIGNALDOWN 3 10000 signalDown.svg platformLeftUnset.svg
+track SIGNALDOWN 3 10010 signalDown.svg platformLeftSet.svg
+track SIGNALDOWN 3 11000 signalDown.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALDOWN 3 11010 signalDown.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALDOWN 4 00000 signalDown.svg
+track SIGNALDOWN 4 00010 signalDown.svg
+track SIGNALDOWN 4 01000 signalDown.svg platformRightUnset.svg
+track SIGNALDOWN 4 01010 signalDown.svg platformRightSet.svg
+track SIGNALDOWN 4 10000 signalDown.svg platformLeftUnset.svg
+track SIGNALDOWN 4 10010 signalDown.svg platformLeftSet.svg
+track SIGNALDOWN 4 11000 signalDown.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALDOWN 4 11010 signalDown.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALUP 1 00000 shuntUpRed.svg
+track SIGNALUP 1 00010 shuntUpRed.svg
+track SIGNALUP 1 01000 shuntUpRed.svg platformRightUnset.svg
+track SIGNALUP 1 01010 shuntUpRed.svg platformRightSet.svg
+track SIGNALUP 1 10000 shuntUpRed.svg platformLeftUnset.svg
+track SIGNALUP 1 10010 shuntUpRed.svg platformLeftSet.svg
+track SIGNALUP 1 11000 shuntUpRed.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALUP 1 11010 shuntUpRed.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALUP 2 00000 signalUp.svg
+track SIGNALUP 2 00010 signalUp.svg
+track SIGNALUP 2 01000 signalUp.svg platformRightUnset.svg
+track SIGNALUP 2 01010 signalUp.svg platformRightSet.svg
+track SIGNALUP 2 10000 signalUp.svg platformLeftUnset.svg
+track SIGNALUP 2 10010 signalUp.svg platformLeftSet.svg
+track SIGNALUP 2 11000 signalUp.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALUP 2 11010 signalUp.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALUP 3 00000 signalUp.svg
+track SIGNALUP 3 00010 signalUp.svg
+track SIGNALUP 3 01000 signalUp.svg platformRightUnset.svg
+track SIGNALUP 3 01010 signalUp.svg platformRightSet.svg
+track SIGNALUP 3 10000 signalUp.svg platformLeftUnset.svg
+track SIGNALUP 3 10010 signalUp.svg platformLeftSet.svg
+track SIGNALUP 3 11000 signalUp.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALUP 3 11010 signalUp.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALUP 4 00000 signalUp.svg
+track SIGNALUP 4 00010 signalUp.svg
+track SIGNALUP 4 01000 signalUp.svg platformRightUnset.svg
+track SIGNALUP 4 01010 signalUp.svg platformRightSet.svg
+track SIGNALUP 4 10000 signalUp.svg platformLeftUnset.svg
+track SIGNALUP 4 10010 signalUp.svg platformLeftSet.svg
+track SIGNALUP 4 11000 signalUp.svg platformLeftUnset.svg platformRightUnset.svg
+track SIGNALUP 4 11010 signalUp.svg platformLeftSet.svg platformRightSet.svg
+track SIGNALLEFTUP 1 00000 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 00010 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 01000 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 01010 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 10000 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 10010 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 11000 shuntLeftUpRed.svg
+track SIGNALLEFTUP 1 11010 shuntLeftUpRed.svg
+track SIGNALLEFTUP 2 00000 signalLeftUp.svg
+track SIGNALLEFTUP 2 00010 signalLeftUp.svg
+track SIGNALLEFTUP 2 01000 signalLeftUp.svg
+track SIGNALLEFTUP 2 01010 signalLeftUp.svg
+track SIGNALLEFTUP 2 10000 signalLeftUp.svg
+track SIGNALLEFTUP 2 10010 signalLeftUp.svg
+track SIGNALLEFTUP 2 11000 signalLeftUp.svg
+track SIGNALLEFTUP 2 11010 signalLeftUp.svg
+track SIGNALLEFTUP 3 00000 signalLeftUp.svg
+track SIGNALLEFTUP 3 00010 signalLeftUp.svg
+track SIGNALLEFTUP 3 01000 signalLeftUp.svg
+track SIGNALLEFTUP 3 01010 signalLeftUp.svg
+track SIGNALLEFTUP 3 10000 signalLeftUp.svg
+track SIGNALLEFTUP 3 10010 signalLeftUp.svg
+track SIGNALLEFTUP 3 11000 signalLeftUp.svg
+track SIGNALLEFTUP 3 11010 signalLeftUp.svg
+track SIGNALLEFTUP 4 00000 signalLeftUp.svg
+track SIGNALLEFTUP 4 00010 signalLeftUp.svg
+track SIGNALLEFTUP 4 01000 signalLeftUp.svg
+track SIGNALLEFTUP 4 01010 signalLeftUp.svg
+track SIGNALLEFTUP 4 10000 signalLeftUp.svg
+track SIGNALLEFTUP 4 10010 signalLeftUp.svg
+track SIGNALLEFTUP 4 11000 signalLeftUp.svg
+track SIGNALLEFTUP 4 11010 signalLeftUp.svg
+track SIGNALRIGHTUP 1 00000 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 00010 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 01000 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 01010 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 10000 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 10010 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 11000 shuntRightUpRed.svg
+track SIGNALRIGHTUP 1 11010 shuntRightUpRed.svg
+track SIGNALRIGHTUP 2 00000 signalRightUp.svg
+track SIGNALRIGHTUP 2 00010 signalRightUp.svg
+track SIGNALRIGHTUP 2 01000 signalRightUp.svg
+track SIGNALRIGHTUP 2 01010 signalRightUp.svg
+track SIGNALRIGHTUP 2 10000 signalRightUp.svg
+track SIGNALRIGHTUP 2 10010 signalRightUp.svg
+track SIGNALRIGHTUP 2 11000 signalRightUp.svg
+track SIGNALRIGHTUP 2 11010 signalRightUp.svg
+track SIGNALRIGHTUP 3 00000 signalRightUp.svg
+track SIGNALRIGHTUP 3 00010 signalRightUp.svg
+track SIGNALRIGHTUP 3 01000 signalRightUp.svg
+track SIGNALRIGHTUP 3 01010 signalRightUp.svg
+track SIGNALRIGHTUP 3 10000 signalRightUp.svg
+track SIGNALRIGHTUP 3 10010 signalRightUp.svg
+track SIGNALRIGHTUP 3 11000 signalRightUp.svg
+track SIGNALRIGHTUP 3 11010 signalRightUp.svg
+track SIGNALRIGHTUP 4 00000 signalRightUp.svg
+track SIGNALRIGHTUP 4 00010 signalRightUp.svg
+track SIGNALRIGHTUP 4 01000 signalRightUp.svg
+track SIGNALRIGHTUP 4 01010 signalRightUp.svg
+track SIGNALRIGHTUP 4 10000 signalRightUp.svg
+track SIGNALRIGHTUP 4 10010 signalRightUp.svg
+track SIGNALRIGHTUP 4 11000 signalRightUp.svg
+track SIGNALRIGHTUP 4 11010 signalRightUp.svg
+track SIGNALLEFTDOWN 1 00000 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 00010 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 01000 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 01010 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 10000 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 10010 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 11000 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 1 11010 shuntLeftDownRed.svg
+track SIGNALLEFTDOWN 2 00000 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 00010 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 01000 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 01010 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 10000 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 10010 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 11000 signalLeftDown.svg
+track SIGNALLEFTDOWN 2 11010 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 00000 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 00010 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 01000 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 01010 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 10000 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 10010 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 11000 signalLeftDown.svg
+track SIGNALLEFTDOWN 3 11010 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 00000 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 00010 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 01000 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 01010 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 10000 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 10010 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 11000 signalLeftDown.svg
+track SIGNALLEFTDOWN 4 11010 signalLeftDown.svg
+track SIGNALRIGHTDOWN 1 00000 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 00010 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 01000 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 01010 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 10000 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 10010 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 11000 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 1 11010 shuntRightDownRed.svg
+track SIGNALRIGHTDOWN 2 00000 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 00010 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 01000 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 01010 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 10000 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 10010 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 11000 signalRightDown.svg
+track SIGNALRIGHTDOWN 2 11010 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 00000 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 00010 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 01000 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 01010 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 10000 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 10010 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 11000 signalRightDown.svg
+track SIGNALRIGHTDOWN 3 11010 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 00000 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 00010 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 01000 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 01010 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 10000 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 10010 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 11000 signalRightDown.svg
+track SIGNALRIGHTDOWN 4 11010 signalRightDown.svg
+track BRIDGE1 -1 00000 bridgeUnset1.svg bridgeUnset1.svg
+track BRIDGE1 -1 00010 bridgeSet1.svg bridgeSet1.svg
+track BRIDGE1 -1 01000 bridgeUnset1.svg platformDownUnset.svg bridgeUnset1.svg
+track BRIDGE1 -1 01010 bridgeSet1.svg platformDownSet.svg bridgeSet1.svg
+track BRIDGE1 -1 10000 bridgeUnset1.svg platformUpUnset.svg bridgeUnset1.svg
+track BRIDGE1 -1 10010 bridgeSet1.svg platformUpSet.svg bridgeSet1.svg
+track BRIDGE1 -1 11000 bridgeUnset1.svg platformUpUnset.svg platformDownUnset.svg bridgeUnset1.svg
+track BRIDGE1 -1 11010 bridgeSet1.svg platformUpSet.svg platformDownSet.svg bridgeSet1.svg
+track BRIDGE2 -1 00000 bridgeUnset2.svg bridgeUnset2.svg
+track BRIDGE2 -1 00010 bridgeSet2.svg bridgeSet2.svg
+track BRIDGE2 -1 01000 bridgeUnset2.svg platformRightUnset.svg bridgeUnset2.svg
+track BRIDGE2 -1 01010 bridgeSet2.svg platformRightSet.svg bridgeSet2.svg
+track BRIDGE2 -1 10000 bridgeUnset2.svg platformLeftUnset.svg bridgeUnset2.svg
+track BRIDGE2 -1 10010 bridgeSet2.svg platformLeftSet.svg bridgeSet2.svg
+track BRIDGE2 -1 11000 bridgeUnset2.svg platformLeftUnset.svg platformRightUnset.svg bridgeUnset2.svg
+track BRIDGE2 -1 11010 bridgeSet2.svg platformLeftSet.svg platformRightSet.svg bridgeSet2.svg
+track UNDERPASS1 -1 00000 underpassUnset1.svg underpassUnset1.svg
+track UNDERPASS1 -1 00010 underpassSet1.svg underpassSet1.svg
+track UNDERPASS1 -1 01000 underpassUnset1.svg platformDownUnset.svg underpassUnset1.svg
+track UNDERPASS1 -1 01010 underpassSet1.svg platformDownSet.svg underpassSet1.svg
+track UNDERPASS1 -1 10000 underpassUnset1.svg platformUpUnset.svg underpassUnset1.svg
+track UNDERPASS1 -1 10010 underpassSet1.svg platformUpSet.svg underpassSet1.svg
+track UNDERPASS1 -1 11000 underpassUnset1.svg platformUpUnset.svg platformDownUnset.svg underpassUnset1.svg
+track UNDERPASS1 -1 11010 underpassSet1.svg platformUpSet.svg platformDownSet.svg underpassSet1.svg
+track UNDERPASS2 -1 00000 underpassUnset2.svg underpassUnset2.svg
+track UNDERPASS2 -1 00010 underpassSet2.svg underpassSet2.svg
+track UNDERPASS2 -1 01000 underpassUnset2.svg platformRightUnset.svg underpassUnset2.svg
+track UNDERPASS2 -1 01010 underpassSet2.svg platformRightSet.svg underpassSet2.svg
+track UNDERPASS2 -1 10000 underpassUnset2.svg platformLeftUnset.svg underpassUnset2.svg
+track UNDERPASS2 -1 10010 underpassSet2.svg platformLeftSet.svg underpassSet2.svg
+track UNDERPASS2 -1 11000 underpassUnset2.svg platformLeftUnset.svg platformRightUnset.svg underpassUnset2.svg
+track UNDERPASS2 -1 11010 underpassSet2.svg platformLeftSet.svg platformRightSet.svg underpassSet2.svg
+track SWITCHTIGHT1 -1 00000 switchTight1.svg
+track SWITCHTIGHT1 -1 00010 switchTight1.svg
+track SWITCHTIGHT1 -1 01000 switchTight1.svg platformDownUnset.svg
+track SWITCHTIGHT1 -1 01010 switchTight1.svg platformDownSet.svg
+track SWITCHTIGHT1 -1 10000 switchTight1.svg
+track SWITCHTIGHT1 -1 10010 switchTight1.svg
+track SWITCHTIGHT1 -1 11000 switchTight1.svg platformDownUnset.svg
+track SWITCHTIGHT1 -1 11010 switchTight1.svg platformDownSet.svg
+track SWITCHTIGHT2 -1 00000 switchTight2.svg
+track SWITCHTIGHT2 -1 00010 switchTight2.svg
+track SWITCHTIGHT2 -1 01000 switchTight2.svg platformDownUnset.svg
+track SWITCHTIGHT2 -1 01010 switchTight2.svg platformDownSet.svg
+track SWITCHTIGHT2 -1 10000 switchTight2.svg
+track SWITCHTIGHT2 -1 10010 switchTight2.svg
+track SWITCHTIGHT2 -1 11000 switchTight2.svg platformDownUnset.svg
+track SWITCHTIGHT2 -1 11010 switchTight2.svg platformDownSet.svg
+track SWITCHTIGHT3 -1 00000 switchTight3.svg
+track SWITCHTIGHT3 -1 00010 switchTight3.svg
+track SWITCHTIGHT3 -1 01000 switchTight3.svg
+track SWITCHTIGHT3 -1 01010 switchTight3.svg
+track SWITCHTIGHT3 -1 10000 switchTight3.svg platformUpUnset.svg
+track SWITCHTIGHT3 -1 10010 switchTight3.svg platformUpSet.svg
+track SWITCHTIGHT3 -1 11000 switchTight3.svg platformUpUnset.svg
+track SWITCHTIGHT3 -1 11010 switchTight3.svg platformUpSet.svg
+track SWITCHTIGHT4 -1 00000 switchTight4.svg
+track SWITCHTIGHT4 -1 00010 switchTight4.svg
+track SWITCHTIGHT4 -1 01000 switchTight4.svg
+track SWITCHTIGHT4 -1 01010 switchTight4.svg
+track SWITCHTIGHT4 -1 10000 switchTight4.svg platformUpUnset.svg
+track SWITCHTIGHT4 -1 10010 switchTight4.svg platformUpSet.svg
+track SWITCHTIGHT4 -1 11000 switchTight4.svg platformUpUnset.svg
+track SWITCHTIGHT4 -1 11010 switchTight4.svg platformUpSet.svg
+track SWITCHTIGHT5 -1 00000 switchTight5.svg
+track SWITCHTIGHT5 -1 00010 switchTight5.svg
+track SWITCHTIGHT5 -1 01000 switchTight5.svg platformRightUnset.svg
+track SWITCHTIGHT5 -1 01010 switchTight5.svg platformRightSet.svg
+track SWITCHTIGHT5 -1 10000 switchTight5.svg
+track SWITCHTIGHT5 -1 10010 switchTight5.svg
+track SWITCHTIGHT5 -1 11000 switchTight5.svg platformRightUnset.svg
+track SWITCHTIGHT5 -1 11010 switchTight5.svg platformRightSet.svg
+track SWITCHTIGHT6 -1 00000 switchTight6.svg
+track SWITCHTIGHT6 -1 00010 switchTight6.svg
+track SWITCHTIGHT6 -1 01000 switchTight6.svg
+track SWITCHTIGHT6 -1 01010 switchTight6.svg
+track SWITCHTIGHT6 -1 10000 switchTight6.svg platformLeftUnset.svg
+track SWITCHTIGHT6 -1 10010 switchTight6.svg platformLeftSet.svg
+track SWITCHTIGHT6 -1 11000 switchTight6.svg platformLeftUnset.svg
+track SWITCHTIGHT6 -1 11010 switchTight6.svg platformLeftSet.svg
+track SWITCHTIGHT7 -1 00000 switchTight7.svg
+track SWITCHTIGHT7 -1 00010 switchTight7.svg
+track SWITCHTIGHT7 -1 01000 switchTight7.svg platformRightUnset.svg
+track SWITCHTIGHT7 -1 01010 switchTight7.svg platformRightSet.svg
+track SWITCHTIGHT7 -1 10000 switchTight7.svg
+track SWITCHTIGHT7 -1 10010 switchTight7.svg
+track SWITCHTIGHT7 -1 11000 switchTight7.svg platformRightUnset.svg
+track SWITCHTIGHT7 -1 11010 switchTight7.svg platformRightSet.svg
+track SWITCHTIGHT8 -1 00000 switchTight8.svg
+track SWITCHTIGHT8 -1 00010 switchTight8.svg
+track SWITCHTIGHT8 -1 01000 switchTight8.svg
+track SWITCHTIGHT8 -1 01010 switchTight8.svg
+track SWITCHTIGHT8 -1 10000 switchTight8.svg platformLeftUnset.svg
+track SWITCHTIGHT8 -1 10010 switchTight8.svg platformLeftSet.svg
+track SWITCHTIGHT8 -1 11000 switchTight8.svg platformLeftUnset.svg
+track SWITCHTIGHT8 -1 11010 switchTight8.svg platformLeftSet.svg
+track SWITCHSPLIT1 -1 00000 switchSplit1.svg
+track SWITCHSPLIT1 -1 00010 switchSplit1.svg
+track SWITCHSPLIT1 -1 01000 switchSplit1.svg
+track SWITCHSPLIT1 -1 01010 switchSplit1.svg
+track SWITCHSPLIT1 -1 10000 switchSplit1.svg
+track SWITCHSPLIT1 -1 10010 switchSplit1.svg
+track SWITCHSPLIT1 -1 11000 switchSplit1.svg
+track SWITCHSPLIT1 -1 11010 switchSplit1.svg
+track SWITCHSPLIT2 -1 00000 switchSplit2.svg
+track SWITCHSPLIT2 -1 00010 switchSplit2.svg
+track SWITCHSPLIT2 -1 01000 switchSplit2.svg
+track SWITCHSPLIT2 -1 01010 switchSplit2.svg
+track SWITCHSPLIT2 -1 10000 switchSplit2.svg
+track SWITCHSPLIT2 -1 10010 switchSplit2.svg
+track SWITCHSPLIT2 -1 11000 switchSplit2.svg
+track SWITCHSPLIT2 -1 11010 switchSplit2.svg
+track SWITCHSPLIT3 -1 00000 switchSplit3.svg
+track SWITCHSPLIT3 -1 00010 switchSplit3.svg
+track SWITCHSPLIT3 -1 01000 switchSplit3.svg
+track SWITCHSPLIT3 -1 01010 switchSplit3.svg
+track SWITCHSPLIT3 -1 10000 switchSplit3.svg
+track SWITCHSPLIT3 -1 10010 switchSplit3.svg
+track SWITCHSPLIT3 -1 11000 switchSplit3.svg
+track SWITCHSPLIT3 -1 11010 switchSplit3.svg
+track SWITCHSPLIT4 -1 00000 switchSplit4.svg
+track SWITCHSPLIT4 -1 00010 switchSplit4.svg
+track SWITCHSPLIT4 -1 01000 switchSplit4.svg
+track SWITCHSPLIT4 -1 01010 switchSplit4.svg
+track SWITCHSPLIT4 -1 10000 switchSplit4.svg
+track SWITCHSPLIT4 -1 10010 switchSplit4.svg
+track SWITCHSPLIT4 -1 11000 switchSplit4.svg
+track SWITCHSPLIT4 -1 11010 switchSplit4.svg
+track SWITCHSPLIT5 -1 00000 switchSplit5.svg
+track SWITCHSPLIT5 -1 00010 switchSplit5.svg
+track SWITCHSPLIT5 -1 01000 switchSplit5.svg
+track SWITCHSPLIT5 -1 01010 switchSplit5.svg
+track SWITCHSPLIT5 -1 10000 switchSplit5.svg
+track SWITCHSPLIT5 -1 10010 switchSplit5.svg
+track SWITCHSPLIT5 -1 11000 switchSplit5.svg
+track SWITCHSPLIT5 -1 11010 switchSplit5.svg
+track SWITCHSPLIT6 -1 00000 switchSplit6.svg
+track SWITCHSPLIT6 -1 00010 switchSplit6.svg
+track SWITCHSPLIT6 -1 01000 switchSplit6.svg
+track SWITCHSPLIT6 -1 01010 switchSplit6.svg
+track SWITCHSPLIT6 -1 10000 switchSplit6.svg
+track SWITCHSPLIT6 -1 10010 switchSplit6.svg
+track SWITCHSPLIT6 -1 11000 switchSplit6.svg
+track SWITCHSPLIT6 -1 11010 switchSplit6.svg
+track SWITCHSPLIT7 -1 00000 switchSplit7.svg
+track SWITCHSPLIT7 -1 00010 switchSplit7.svg
+track SWITCHSPLIT7 -1 01000 switchSplit7.svg
+track SWITCHSPLIT7 -1 01010 switchSplit7.svg
+track SWITCHSPLIT7 -1 10000 switchSplit7.svg
+track SWITCHSPLIT7 -1 10010 switchSplit7.svg
+track SWITCHSPLIT7 -1 11000 switchSplit7.svg
+track SWITCHSPLIT7 -1 11010 switchSplit7.svg
+track SWITCHSPLIT8 -1 00000 switchSplit8.svg
+track SWITCHSPLIT8 -1 00010 switchSplit8.svg
+track SWITCHSPLIT8 -1 01000 switchSplit8.svg
+track SWITCHSPLIT8 -1 01010 switchSplit8.svg
+track SWITCHSPLIT8 -1 10000 switchSplit8.svg
+track SWITCHSPLIT8 -1 10010 switchSplit8.svg
+track SWITCHSPLIT8 -1 11000 switchSplit8.svg
+track SWITCHSPLIT8 -1 11010 switchSplit8.svg
+track SWITCH1 -1 00000 switch1.svg
+track SWITCH1 -1 00010 switch1.svg
+track SWITCH1 -1 01000 switch1.svg platformDownUnset.svg
+track SWITCH1 -1 01010 switch1.svg platformDownSet.svg
+track SWITCH1 -1 10000 switch1.svg
+track SWITCH1 -1 10010 switch1.svg
+track SWITCH1 -1 11000 switch1.svg platformDownUnset.svg
+track SWITCH1 -1 11010 switch1.svg platformDownSet.svg
+track SWITCH2 -1 00000 switch2.svg
+track SWITCH2 -1 00010 switch2.svg
+track SWITCH2 -1 01000 switch2.svg platformDownUnset.svg
+track SWITCH2 -1 01010 switch2.svg platformDownSet.svg
+track SWITCH2 -1 10000 switch2.svg
+track SWITCH2 -1 10010 switch2.svg
+track SWITCH2 -1 11000 switch2.svg platformDownUnset.svg
+track SWITCH2 -1 11010 switch2.svg platformDownSet.svg
+track SWITCH3 -1 00000 switch3.svg
+track SWITCH3 -1 00010 switch3.svg
+track SWITCH3 -1 01000 switch3.svg
+track SWITCH3 -1 01010 switch3.svg
+track SWITCH3 -1 10000 switch3.svg platformUpUnset.svg
+track SWITCH3 -1 10010 switch3.svg platformUpSet.svg
+track SWITCH3 -1 11000 switch3.svg platformUpUnset.svg
+track SWITCH3 -1 11010 switch3.svg platformUpSet.svg
+track SWITCH4 -1 00000 switch4.svg
+track SWITCH4 -1 00010 switch4.svg
+track SWITCH4 -1 01000 switch4.svg
+track SWITCH4 -1 01010 switch4.svg
+track SWITCH4 -1 10000 switch4.svg platformUpUnset.svg
+track SWITCH4 -1 10010 switch4.svg platformUpSet.svg
+track SWITCH4 -1 11000 switch4.svg platformUpUnset.svg
+track SWITCH4 -1 11010 switch4.svg platformUpSet.svg
+track SWITCH5 -1 00000 switch5.svg
+track SWITCH5 -1 00010 switch5.svg
+track SWITCH5 -1 01000 switch5.svg platformRightUnset.svg
+track SWITCH5 -1 01010 switch5.svg platformRightSet.svg
+track SWITCH5 -1 10000 switch5.svg
+track SWITCH5 -1 10010 switch5.svg
+track SWITCH5 -1 11000 switch5.svg platformRightUnset.svg
+track SWITCH5 -1 11010 switch5.svg platformRightSet.svg
+track SWITCH6 -1 00000 switch6.svg
+track SWITCH6 -1 00010 switch6.svg
+track SWITCH6 -1 01000 switch6.svg
+track SWITCH6 -1 01010 switch6.svg
+track SWITCH6 -1 10000 switch6.svg platformLeftUnset.svg
+track SWITCH6 -1 10010 switch6.svg platformLeftSet.svg
+track SWITCH6 -1 11000 switch6.svg platformLeftUnset.svg
+track SWITCH6 -1 11010 switch6.svg platformLeftSet.svg
+track SWITCH7 -1 00000 switch7.svg
+track SWITCH7 -1 00010 switch7.svg
+track SWITCH7 -1 01000 switch7.svg platformRightUnset.svg
+track SWITCH7 -1 01010 switch7.svg platformRightSet.svg
+track SWITCH7 -1 10000 switch7.svg
+track SWITCH7 -1 10010 switch7.svg
+track SWITCH7 -1 11000 switch7.svg platformRightUnset.svg
+track SWITCH7 -1 11010 switch7.svg platformRightSet.svg
+track SWITCH8 -1 00000 switch8.svg
+track SWITCH8 -1 00010 switch8.svg
+track SWITCH8 -1 01000 switch8.svg
+track SWITCH8 -1 01010 switch8.svg
+track SWITCH8 -1 10000 switch8.svg platformLeftUnset.svg
+track SWITCH8 -1 10010 switch8.svg platformLeftSet.svg
+track SWITCH8 -1 11000 switch8.svg platformLeftUnset.svg
+track SWITCH8 -1 11010 switch8.svg platformLeftSet.svg
+track SWITCH9 -1 00000 switch9.svg
+track SWITCH9 -1 00010 switch9.svg
+track SWITCH9 -1 01000 switch9.svg
+track SWITCH9 -1 01010 switch9.svg
+track SWITCH9 -1 10000 switch9.svg
+track SWITCH9 -1 10010 switch9.svg
+track SWITCH9 -1 11000 switch9.svg
+track SWITCH9 -1 11010 switch9.svg
+track SWITCH10 -1 00000 switch10.svg
+track SWITCH10 -1 00010 switch10.svg
+track SWITCH10 -1 01000 switch10.svg
+track SWITCH10 -1 01010 switch10.svg
+track SWITCH10 -1 10000 switch10.svg
+track SWITCH10 -1 10010 switch10.svg
+track SWITCH10 -1 11000 switch10.svg
+track SWITCH10 -1 11010 switch10.svg
+track SWITCH11 -1 00000 switch11.svg
+track SWITCH11 -1 00010 switch11.svg
+track SWITCH11 -1 01000 switch11.svg
+track SWITCH11 -1 01010 switch11.svg
+track SWITCH11 -1 10000 switch11.svg
+track SWITCH11 -1 10010 switch11.svg
+track SWITCH11 -1 11000 switch11.svg
+track SWITCH11 -1 11010 switch11.svg
+track SWITCH12 -1 00000 switch12.svg
+track SWITCH12 -1 00010 switch12.svg
+track SWITCH12 -1 01000 switch12.svg
+track SWITCH12 -1 01010 switch12.svg
+track SWITCH12 -1 10000 switch12.svg
+track SWITCH12 -1 10010 switch12.svg
+track SWITCH12 -1 11000 switch12.svg
+track SWITCH12 -1 11010 switch12.svg
+track SWITCH13 -1 00000 switch13.svg
+track SWITCH13 -1 00010 switch13.svg
+track SWITCH13 -1 01000 switch13.svg
+track SWITCH13 -1 01010 switch13.svg
+track SWITCH13 -1 10000 switch13.svg
+track SWITCH13 -1 10010 switch13.svg
+track SWITCH13 -1 11000 switch13.svg
+track SWITCH13 -1 11010 switch13.svg
+track SWITCH14 -1 00000 switch14.svg
+track SWITCH14 -1 00010 switch14.svg
+track SWITCH14 -1 01000 switch14.svg
+track SWITCH14 -1 01010 switch14.svg
+track SWITCH14 -1 10000 switch14.svg
+track SWITCH14 -1 10010 switch14.svg
+track SWITCH14 -1 11000 switch14.svg
+track SWITCH14 -1 11010 switch14.svg
+track SWITCH15 -1 00000 switch15.svg
+track SWITCH15 -1 00010 switch15.svg
+track SWITCH15 -1 01000 switch15.svg
+track SWITCH15 -1 01010 switch15.svg
+track SWITCH15 -1 10000 switch15.svg
+track SWITCH15 -1 10010 switch15.svg
+track SWITCH15 -1 11000 switch15.svg
+track SWITCH15 -1 11010 switch15.svg
+track SWITCH16 -1 00000 switch16.svg
+track SWITCH16 -1 00010 switch16.svg
+track SWITCH16 -1 01000 switch16.svg
+track SWITCH16 -1 01010 switch16.svg
+track SWITCH16 -1 10000 switch16.svg
+track SWITCH16 -1 10010 switch16.svg
+track SWITCH16 -1 11000 switch16.svg
+track SWITCH16 -1 11010 switch16.svg
+track CROSSOVER1 -1 00000 crossover1.svg
+track CROSSOVER1 -1 00010 crossover1.svg
+track CROSSOVER2 -1 00000 crossover2.svg
+track CROSSOVER2 -1 00010 crossover2.svg
+track CROSSOVER3 -1 00000 crossover3.svg
+track CROSSOVER3 -1 00010 crossover3.svg
+track CROSSOVER4 -1 00000 crossover4.svg
+track CROSSOVER4 -1 00010 crossover4.svg
+track CROSSOVER5 -1 00000 crossover5.svg
+track CROSSOVER5 -1 00010 crossover5.svg
+track CROSSOVER6 -1 00000 crossover6.svg
+track CROSSOVER6 -1 00010 crossover6.svg
+track FLYOVER1 -1 00000 flyover1.svg
+track FLYOVER1 -1 00010 flyover1.svg
+track FLYOVER2 -1 00000 flyover2.svg
+track FLYOVER2 -1 00010 flyover2.svg
+track FLYOVER3 -1 00000 flyover3.svg
+track FLYOVER3 -1 00010 flyover3.svg
+track FLYOVER4 -1 00000 flyover4.svg
+track FLYOVER4 -1 00010 flyover4.svg
+track FLYOVER5 -1 00000 flyover5.svg
+track FLYOVER5 -1 00010 flyover5.svg
+track FLYOVER6 -1 00000 flyover6.svg
+track FLYOVER6 -1 00010 flyover6.svg
+track FLYOVER7 -1 00000 flyover7.svg
+track FLYOVER7 -1 00010 flyover7.svg
+track FLYOVER8 -1 00000 flyover8.svg
+track FLYOVER8 -1 00010 flyover8.svg
+track FLYOVER9 -1 00000 flyover9.svg
+track FLYOVER9 -1 00010 flyover9.svg
+track FLYOVER10 -1 00000 flyover10.svg
+track FLYOVER10 -1 00010 flyover10.svg
+track FLYOVER11 -1 00000 flyover11.svg
+track FLYOVER11 -1 00010 flyover11.svg
+track FLYOVER12 -1 00000 flyover12.svg
+track FLYOVER12 -1 00010 flyover12.svg
+location 0 namedLocationUnset.svg
+concourse 0 concourseUnset.svg
+location 1 namedLocationSet.svg
+concourse 1 concourseSet.svg
+parapet PARAPET1 parapet1.svg
+parapet PARAPET2 parapet2.svg
+parapet PARAPET3 parapet3.svg
+parapet PARAPET4 parapet4.svg
+parapet PARAPET5 parapet5.svg
+parapet PARAPET6 parapet6.svg
+parapet PARAPET7 parapet7.svg
+parapet PARAPET8 parapet8.svg
+parapet PARAPET9 parapet9.svg
+parapet PARAPET10 parapet10.svg
+parapet PARAPET11 parapet11.svg
+parapet PARAPET12 parapet12.svg
+parapet PARAPET13 parapet13.svg
+parapet PARAPET14 parapet14.svg
+parapet PARAPET15 parapet15.svg
+parapet PARAPET16 parapet16.svg
+parapet PARAPET17 parapet17.svg
+parapet PARAPET18 parapet18.svg
+parapet PARAPET19 parapet19.svg
+parapet PARAPET20 parapet20.svg
+parapet PARAPET21 parapet21.svg
+parapet PARAPET22 parapet22.svg
+parapet PARAPET23 parapet23.svg
+parapet PARAPET24 parapet24.svg
+parapet PARAPET25 parapet25.svg
+parapet PARAPET26 parapet26.svg
+parapet PARAPET27 parapet27.svg
+parapet PARAPET28 parapet28.svg
