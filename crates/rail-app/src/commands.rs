@@ -37,7 +37,6 @@ pub enum Command {
     Scenario(usize),
     /// The welcome screen.
     Home,
-    Restart,
     SaveLog,
     Summary,
     Pan(Pan),
@@ -69,7 +68,6 @@ impl Command {
             Self::Theme(_)
             | Self::Scenario(_)
             | Self::Home
-            | Self::Restart
             | Self::SaveLog
             | Self::Summary
             | Self::Pan(_)
@@ -91,7 +89,6 @@ impl Command {
                 .get(at)
                 .map_or("Scenario", |scenario| scenario.name),
             Self::Home => "Home",
-            Self::Restart => "Restart",
             Self::SaveLog => "Save performance log\u{2026}",
             Self::Summary => "Performance summary",
             Self::Pan(Pan::Up) => "Pan up",
@@ -122,9 +119,7 @@ impl Command {
             Some(id) => is_live(id, state),
             None => match self {
                 // why: as the signalling keys, none of these may act behind a dialog.
-                Self::Restart | Self::SaveLog | Self::Summary => {
-                    is_live(ShortcutId::OperateLog, state)
-                }
+                Self::SaveLog | Self::Summary => is_live(ShortcutId::OperateLog, state),
                 Self::Scenario(_) | Self::Home => is_live(ShortcutId::Load, state),
                 Self::Pan(_) => is_live(ShortcutId::ZoomIn, state),
                 Self::Key(_)

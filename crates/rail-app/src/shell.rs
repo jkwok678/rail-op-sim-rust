@@ -702,7 +702,6 @@ impl Shell {
                 }
             }
             Command::Home => self.app.update(cx, |app, cx| app.show_home(cx)),
-            Command::Restart => self.act(cx, |session| session.restart()),
             Command::SaveLog => self.act(cx, |session| {
                 session.save_performance_log(FileTime::now());
             }),

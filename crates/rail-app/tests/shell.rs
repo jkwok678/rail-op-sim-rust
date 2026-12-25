@@ -298,7 +298,10 @@ fn a_restart_takes_no_notice_of_the_engine_it_replaced(cx: &mut TestAppContext) 
     let fake = Fake::install(&shell, cx);
     open(&shell, scenario(), cx);
     let session = session(&shell, cx).unwrap();
-    cx.dispatch_action(Run(Command::Restart));
+    session.update(cx, |session, cx| {
+        session.restart();
+        cx.notify();
+    });
     frame(cx);
     assert_eq!((fake.replies.borrow().len(), fake.ended.get()), (2, 1));
     fake.say(0, FromEngine::Error("Too late.".to_owned()), cx);

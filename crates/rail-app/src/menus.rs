@@ -37,8 +37,6 @@ pub const SESSION: &[Item] = &[
     key(Id::OperateActionsDue),
     Do(Command::Summary),
     Do(Command::SaveLog),
-    Line,
-    Do(Command::Restart),
 ];
 
 pub const ROUTES: &[Item] = &[
@@ -81,7 +79,6 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 Command::Key(_)
                 | Command::Scenario(_)
                 | Command::Home
-                | Command::Restart
                 | Command::SaveLog
                 | Command::Summary
                 | Command::Pan(_)
