@@ -5807,6 +5807,9 @@ dependencies = [
 [[package]]
 name = "rail-editor"
 version = "0.1.0"
+dependencies = [
+ "rail-core",
+]
 
 [[package]]
 name = "rail-session"
