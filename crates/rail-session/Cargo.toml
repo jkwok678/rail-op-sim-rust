@@ -1,0 +1,20 @@
+[package]
+name = "rail-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dirs = "6"
+indexmap = { workspace = true }
+jiff = "1"
+rail-core = { workspace = true }
+rail-sim = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
