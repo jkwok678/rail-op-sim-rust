@@ -6,6 +6,7 @@ use rail_session::{documents::SCENARIOS, shortcuts::ShortcutId};
 
 use crate::{
     commands::{Command, Quit, Run},
+    map_image::{self, ImageKind},
     platform,
     settings::{Settings, ThemeChoice, Toggle},
     shell::APP_NAME,
@@ -97,6 +98,8 @@ pub struct MenuState<'a> {
     /// The names of the steps that undo and redo would take.
     pub undo: Option<&'a str>,
     pub redo: Option<&'a str>,
+    /// Whether there is a session to take a picture of.
+    pub operating: bool,
 }
 
 fn item(item: Item, settings: &Settings) -> MenuItem {
@@ -110,6 +113,7 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 | Command::Tool(_)
                 | Command::NewRailway
                 | Command::SaveRailwayAs
+                | Command::SaveImage(_)
                 | Command::Saves
                 | Command::Scenario(_)
                 | Command::Home
@@ -129,7 +133,13 @@ fn menu(name: &'static str, items: &[Item], settings: &Settings) -> Menu {
     Menu::new(name).items(items.iter().map(|&entry| item(entry, settings)))
 }
 
-fn file_menu(settings: &Settings) -> Menu {
+fn file_menu(state: &MenuState<'_>) -> Menu {
+    let settings = &state.settings;
+    let images = ImageKind::ALL
+        .into_iter()
+        .filter(|&kind| state.operating || kind != ImageKind::Operating)
+        .map(|kind| item(Do(Command::SaveImage(kind)), settings))
+        .collect::<Vec<_>>();
     let scenarios = (0..SCENARIOS.len())
         .map(|at| item(Do(Command::Scenario(at)), settings))
         .collect::<Vec<_>>();
@@ -143,6 +153,7 @@ fn file_menu(settings: &Settings) -> Menu {
         item(key(Id::Save), settings),
         item(Do(Command::SaveRailwayAs), settings),
         item(Do(Command::Saves), settings),
+        MenuItem::submenu(Menu::new(map_image::LABEL).items(images)),
         MenuItem::separator(),
         item(Do(Command::CloseWindow), settings),
     ])
@@ -177,7 +188,7 @@ pub fn menu_bar(state: &MenuState<'_>) -> Vec<Menu> {
     app.push(MenuItem::action(format!("Quit {APP_NAME}"), Quit));
     vec![
         Menu::new(APP_NAME).items(app),
-        file_menu(settings),
+        file_menu(state),
         edit_menu(state),
         menu("Tools", TOOLS, settings),
         menu("Session", SESSION, settings),

@@ -12,6 +12,7 @@ use rail_session::{
 };
 
 use crate::{
+    map_image::ImageKind,
     platform,
     settings::{ThemeChoice, Toggle},
 };
@@ -40,6 +41,8 @@ pub enum Command {
     NewRailway,
     /// Writes the railway to a file picked each time.
     SaveRailwayAs,
+    /// Writes a picture of the whole railway to a PNG file.
+    SaveImage(ImageKind),
     /// The dialog of saves.
     Saves,
     /// The default timetable of a scenario, by its place in [`SCENARIOS`].
@@ -93,6 +96,7 @@ impl Command {
             Self::Theme(_)
             | Self::NewRailway
             | Self::SaveRailwayAs
+            | Self::SaveImage(_)
             | Self::Saves
             | Self::Scenario(_)
             | Self::Home
@@ -116,6 +120,7 @@ impl Command {
             Self::Tool(tool) => tool.label(),
             Self::NewRailway => "New Railway",
             Self::SaveRailwayAs => "Save Railway As\u{2026}",
+            Self::SaveImage(kind) => kind.label(),
             Self::Saves => "Saves\u{2026}",
             Self::Scenario(at) => SCENARIOS
                 .get(at)
@@ -158,6 +163,10 @@ impl Command {
                 }
                 Self::SaveRailwayAs => {
                     state.mode == AppMode::Railway && is_live(ShortcutId::Help, state)
+                }
+                Self::SaveImage(kind) => {
+                    (kind != ImageKind::Operating || state.mode == AppMode::Operate)
+                        && is_live(ShortcutId::Help, state)
                 }
                 Self::Pan(_) => is_live(ShortcutId::ZoomIn, state),
                 Self::Key(_)

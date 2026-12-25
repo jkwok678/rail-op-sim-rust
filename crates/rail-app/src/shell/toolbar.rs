@@ -1,6 +1,7 @@
 //! What floats over the map: opening, panning and zooming.
 
 use gpui_kit::{
+    assets::IconName as Lucide,
     component::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
@@ -104,10 +105,20 @@ pub(super) fn zoom_bar(shell: &Shell, cx: &mut Context<Shell>) -> Div {
     )
     .absolute()
     .size_0();
+    let railway = shell.app().read(cx).mode() == AppMode::Railway;
+    let go_home = run_button("go-home", Command::Key(ShortcutId::GoHome), cx)
+        .icon(Lucide::MapPin)
+        .accessibility_label(Command::Key(ShortcutId::GoHome).label());
+    let set_home = railway.then(|| {
+        run_button("set-home", Command::Key(ShortcutId::SetHome), cx)
+            .icon(Lucide::MapPinPlus)
+            .accessibility_label(Command::Key(ShortcutId::SetHome).label())
+    });
     card(cx)
         .right_4()
         .bottom_4()
-        .child(run_button("go-home", Command::Key(ShortcutId::GoHome), cx).icon(IconName::Map))
+        .child(go_home)
+        .children(set_home)
         .child(run_button("fit", Command::Key(ShortcutId::FitToView), cx).icon(IconName::Maximize))
         .child(run_button("zoom-out", Command::Key(ShortcutId::ZoomOut), cx).icon(IconName::Minus))
         .child(div().w_24().child(slider))

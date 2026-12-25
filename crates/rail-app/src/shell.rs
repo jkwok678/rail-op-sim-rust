@@ -1,6 +1,7 @@
 //! The window: the map and what is around it, the open documents, the mode and the session.
 
 mod flow;
+mod image;
 mod mode_switcher;
 mod model;
 mod replace_dialog;
@@ -87,6 +88,7 @@ struct Operating {
 
 pub struct Shell {
     app: Entity<AppModel>,
+    art: Arc<ArtLibrary>,
     map: Entity<MapView>,
     focus: FocusHandle,
     welcome: Entity<Welcome>,
@@ -117,6 +119,8 @@ pub struct Shell {
     saving: Task<()>,
     /// Ends when the railway files asked for have been written.
     writing: Task<()>,
+    /// The picture being made, if one is.
+    imaging: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -137,7 +141,10 @@ impl Shell {
         let editor = app.read(cx).editor().clone();
         // why: a picture handed in stands until the railway first changes.
         let picture = (!scene.cells.is_empty() || !scene.labels.is_empty()).then(|| scene.clone());
-        let map = cx.new(|_| MapView::new(scene, art));
+        let map = cx.new({
+            let art = art.clone();
+            |_| MapView::new(scene, art)
+        });
         map.update(cx, |map, cx| {
             map.edit(editor.clone(), cx);
             if let Some(picture) = picture {
@@ -187,6 +194,7 @@ impl Shell {
         ];
         let mut shell = Self {
             app,
+            art,
             map,
             focus,
             welcome,
@@ -208,6 +216,7 @@ impl Shell {
             choosing: Task::ready(()),
             saving: Task::ready(()),
             writing: Task::ready(()),
+            imaging: None,
             _subscriptions: subscriptions,
         };
         shell.apply_settings(window, cx);
@@ -238,6 +247,11 @@ impl Shell {
 
     pub fn app(&self) -> &Entity<AppModel> {
         &self.app
+    }
+
+    /// Whether a map image is currently being composed or saved.
+    pub fn is_imaging(&self) -> bool {
+        self.imaging.is_some()
     }
 
     /// Why the last thing asked for could not be done.
@@ -292,6 +306,13 @@ impl Shell {
         if steps != (self.menu_steps.0.as_deref(), self.menu_steps.1.as_deref()) {
             self.menu_steps = (steps.0.map(str::to_owned), steps.1.map(str::to_owned));
             self.set_menus(cx);
+        }
+        // why: an edit error (such as an invalid picture) belongs in the window's problem banner.
+        if let Some(problem) = self
+            .editor(cx)
+            .update(cx, |editor, _| editor.problem.take())
+        {
+            self.set_problem(Some(problem.into()), cx);
         }
         // why: the toolbar switches the arrows on the editor, and the switch is remembered too.
         let shown = self.editor(cx).read(cx).show_directions;
@@ -361,6 +382,7 @@ impl Shell {
             dialogs,
             _observe: observe,
         });
+        self.set_menus(cx);
         // why: the app's observers, the welcome and saves panel among them, learn of the session.
         self.app.update(cx, |_, cx| cx.notify());
     }
@@ -370,6 +392,7 @@ impl Shell {
         if self.operating.take().is_none() {
             return;
         }
+        self.set_menus(cx);
         self.app.update(cx, |app, cx| {
             app.session = None;
             app.operated = None;
@@ -482,6 +505,7 @@ impl Shell {
                 settings,
                 undo: self.menu_steps.0.as_deref(),
                 redo: self.menu_steps.1.as_deref(),
+                operating: self.operating.is_some(),
             },
             cx,
         );
@@ -580,6 +604,7 @@ impl Shell {
             }),
             Command::NewRailway => self.new_railway(window, cx),
             Command::SaveRailwayAs => self.save_railway(true, window, cx),
+            Command::SaveImage(kind) => self.save_image(kind, window, cx),
             Command::Saves => self.app.update(cx, |app, cx| app.set_saves_open(true, cx)),
             Command::Scenario(at) => {
                 if let Some(scenario) = SCENARIOS.get(at) {

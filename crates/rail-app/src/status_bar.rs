@@ -6,6 +6,7 @@ use gpui_kit::{
         ActiveTheme as _, Disableable as _, IconName, Sizable as _,
         button::{Button, ButtonVariants as _},
         menu::DropdownMenu as _,
+        tooltip::Tooltip,
     },
     prelude::*,
     *,
@@ -21,6 +22,7 @@ use rail_session::{
 
 use crate::{
     commands::{Command, Run},
+    map_image::{self, ImageKind},
     platform,
     settings::{ThemeChoice, Toggle},
     shell::Shell,
@@ -87,6 +89,9 @@ pub fn status_bar(
             .child(pill.label)
             .when_some(next, |this, next| {
                 this.cursor_pointer()
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Show the next problem on the map").build(window, cx)
+                    })
                     .on_click(cx.listener(move |shell, _, _, cx| shell.show_problem(next, cx)))
             })
             .test_support()
@@ -145,6 +150,24 @@ pub fn status_bar(
             )
         })
         .disabled(operating);
+    let imaging = shell.is_imaging();
+    let image_focus = focus.clone();
+    let save_image = small("save-image")
+        .icon(Lucide::Image)
+        .loading(imaging)
+        .tooltip(map_image::LABEL)
+        .accessibility_label(map_image::LABEL)
+        .disabled(imaging)
+        .dropdown_menu_with_anchor(Anchor::BottomRight, move |menu, _, _| {
+            let mut menu = menu.action_context(image_focus.clone());
+            for kind in ImageKind::ALL
+                .into_iter()
+                .filter(|&kind| operating || kind != ImageKind::Operating)
+            {
+                menu = menu.menu(kind.label(), Box::new(Run(Command::SaveImage(kind))));
+            }
+            menu
+        });
     let menu = small("settings")
         .icon(IconName::Settings)
         .tooltip("Settings")
@@ -229,6 +252,7 @@ pub fn status_bar(
                 .child(keys)
                 .children(new_railway)
                 .child(save)
+                .child(save_image)
                 .child(menu)
                 .child(switch),
         )
