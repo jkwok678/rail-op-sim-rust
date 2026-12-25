@@ -46,6 +46,38 @@ pub enum AppMode {
     Operate,
 }
 
+impl AppMode {
+    /// What a list of saves calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Railway => "Railway",
+            Self::Timetable => "Timetable",
+            Self::Operate => "Operate",
+        }
+    }
+
+    /// What the player was doing, for the offer to resume it.
+    pub fn activity(self) -> &'static str {
+        match self {
+            Self::Railway => "Building a railway",
+            Self::Timetable => "Writing a timetable",
+            Self::Operate => "Operating",
+        }
+    }
+}
+
+/// When a save was written, on the player's clock: `5 Mar 2026, 14:07`.
+pub fn saved_at(ms: u64) -> String {
+    i64::try_from(ms)
+        .ok()
+        .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
+        .map_or_else(String::new, |at| {
+            at.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%-d %b %Y, %H:%M")
+                .to_string()
+        })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveRecord {
     pub id: String,
@@ -60,6 +92,8 @@ pub struct SaveRecord {
 
 #[derive(Debug, Clone)]
 pub struct SavedDocuments {
+    /// What the railway was opened as.
+    pub name: String,
     pub railway: Arc<SerializedMap>,
     pub timetable: Arc<Timetable>,
     pub save_format: DocumentFileFormat,
@@ -111,6 +145,20 @@ impl OpenedSave {
     }
 }
 
+/// A folder that holds no save that can be listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DamagedSave {
+    pub id: String,
+    pub problem: SaveError,
+}
+
+/// A save that could not be read, and has been moved out of the way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetAside {
+    pub problem: SaveError,
+    pub kept_at: PathBuf,
+}
+
 /// What a player is told before a save is opened without its session.
 pub fn session_lost_message(name: &str) -> String {
     format!(
@@ -158,6 +206,8 @@ struct Details {
     documents_at: u64,
     save_format: DocumentFileFormat,
     session: bool,
+    #[serde(default)]
+    railway_name: String,
 }
 
 impl Details {
@@ -348,6 +398,28 @@ impl SaveStore {
         Ok(saves)
     }
 
+    /// Every folder whose save cannot be listed, so it can be shown and deleted.
+    pub fn damaged(&self) -> Result<Vec<DamagedSave>, SaveError> {
+        let failed = |error: io::Error| SaveError::List(error.to_string());
+        if !self.folder.is_dir() {
+            return Ok(Vec::new());
+        }
+        // why: a save being written for the first time has no details yet.
+        let _lock = self.lock().map_err(failed)?;
+        let mut damaged: Vec<DamagedSave> = fs::read_dir(&self.folder)
+            .map_err(failed)?
+            .flatten()
+            .filter_map(|entry| {
+                let id = entry.file_name().into_string().ok()?;
+                let folder = self.save_folder(&id).filter(|folder| folder.is_dir())?;
+                let problem = read_details(&folder).err()?;
+                Some(DamagedSave { id, problem })
+            })
+            .collect();
+        damaged.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(damaged)
+    }
+
     /// The save the player has given this name, whatever its capitals. The autosave has none.
     pub fn named(&self, name: &str) -> Result<Option<SaveRecord>, SaveError> {
         let key = name.to_lowercase();
@@ -363,8 +435,47 @@ impl SaveStore {
     }
 
     pub fn read(&self, id: &str) -> Result<OpenedSave, SaveError> {
-        let damaged = || SaveError::Unusable(DAMAGED.to_owned());
         let _lock = self.lock().map_err(|e| SaveError::List(e.to_string()))?;
+        self.read_locked(id)
+    }
+
+    /// Reads a save, moving one that cannot be read out of the way of the next
+    /// write. `Ok(None)` when there is none.
+    pub fn read_or_set_aside(&self, id: &str) -> Result<Option<OpenedSave>, SetAside> {
+        let left = |problem| SetAside {
+            problem,
+            kept_at: self.folder.join(id),
+        };
+        if !self.folder.is_dir() {
+            return Ok(None);
+        }
+        // why: held across both, so another copy's good save is never the one moved.
+        let _lock = self
+            .lock()
+            .map_err(|e| left(SaveError::List(e.to_string())))?;
+        match self.read_locked(id) {
+            Ok(save) => Ok(Some(save)),
+            Err(SaveError::NoLongerThere) => Ok(None),
+            Err(problem @ SaveError::Unusable(_)) => {
+                // why: the dot keeps it out of the list, and no write or delete touches it.
+                let kept_at = self
+                    .folder
+                    .join(format!("{id}.unreadable-{}", new_save_id()));
+                let folder = self.folder.join(id);
+                match fs::rename(&folder, &kept_at) {
+                    Ok(()) => {
+                        sync_folder(&self.folder);
+                        Err(SetAside { problem, kept_at })
+                    }
+                    Err(_) => Err(left(problem)),
+                }
+            }
+            Err(problem) => Err(left(problem)),
+        }
+    }
+
+    fn read_locked(&self, id: &str) -> Result<OpenedSave, SaveError> {
+        let damaged = || SaveError::Unusable(DAMAGED.to_owned());
         let folder = self.existing(id)?;
         let details = read_details(&folder)?;
         let parts = Parts::of(details.documents_at);
@@ -380,7 +491,11 @@ impl SaveStore {
             .then(|| read_session(&folder.join(&parts.operate), details.documents_at, &map))
             .flatten();
         let stored_session = details.session;
+        let name = Some(details.railway_name.clone())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| details.name.clone());
         let documents = SavedDocuments {
+            name,
             railway: Arc::new(railway),
             timetable: Arc::new(timetable),
             save_format: details.save_format,
@@ -439,6 +554,10 @@ impl SaveStore {
         if new_folder {
             sync_folder(&self.folder);
         }
+        let railway_name = documents.as_ref().map(|d| d.name.clone());
+        let railway_name = railway_name
+            .or_else(|| existing.as_ref().map(|d| d.railway_name.clone()))
+            .unwrap_or_default();
         let parts = Parts::of(documents_at);
         let unwritable = |error: &dyn std::fmt::Display| SaveError::NothingSaved(error.to_string());
         if let Some(documents) = documents {
@@ -466,6 +585,7 @@ impl SaveStore {
             documents_at,
             save_format,
             session: operate.is_some(),
+            railway_name,
         };
         let bytes = serde_json::to_vec_pretty(&details).map_err(|e| unwritable(&e))?;
         write_file(&folder, DETAILS, &bytes).map_err(failed)?;

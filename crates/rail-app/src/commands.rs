@@ -35,6 +35,8 @@ pub enum Command {
     Theme(ThemeChoice),
     /// The default timetable of a scenario, by its place in [`SCENARIOS`].
     Scenario(usize),
+    /// The welcome screen.
+    Home,
     Restart,
     SaveLog,
     Summary,
@@ -66,6 +68,7 @@ impl Command {
             },
             Self::Theme(_)
             | Self::Scenario(_)
+            | Self::Home
             | Self::Restart
             | Self::SaveLog
             | Self::Summary
@@ -87,6 +90,7 @@ impl Command {
             Self::Scenario(at) => SCENARIOS
                 .get(at)
                 .map_or("Scenario", |scenario| scenario.name),
+            Self::Home => "Home",
             Self::Restart => "Restart",
             Self::SaveLog => "Save performance log\u{2026}",
             Self::Summary => "Performance summary",
@@ -121,7 +125,7 @@ impl Command {
                 Self::Restart | Self::SaveLog | Self::Summary => {
                     is_live(ShortcutId::OperateLog, state)
                 }
-                Self::Scenario(_) => is_live(ShortcutId::Load, state),
+                Self::Scenario(_) | Self::Home => is_live(ShortcutId::Load, state),
                 Self::Pan(_) => is_live(ShortcutId::ZoomIn, state),
                 Self::Key(_)
                 | Self::Toggle(_)

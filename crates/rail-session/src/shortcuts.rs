@@ -202,7 +202,7 @@ pub fn shortcuts_in_group(group: ShortcutGroup) -> impl Iterator<Item = Shortcut
 }
 
 pub const DIALOG_TITLE: &str = "Keyboard shortcuts";
-pub const DIALOG_DESCRIPTION: &str = "Hold Space or use the arrow keys to pan; scroll to zoom.";
+pub const DIALOG_DESCRIPTION: &str = "Drag or use the arrow keys to pan; scroll to zoom.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ShortcutState {

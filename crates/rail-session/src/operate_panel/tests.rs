@@ -100,12 +100,11 @@ fn lists_trains_in_the_views_order() {
         trains: vec![train],
         ..running()
     };
-    let TrainList::Rows(rows) = train_list(Some(&view), READY, None) else {
-        unreachable!("there is a train")
-    };
-    let row = rows
+    assert_eq!(train_list(Some(&view), READY, None), TrainList::Rows(1));
+    let row = view
+        .trains
         .first()
-        .cloned()
+        .map(train_row)
         .map(|row| (row.status, row.attention, row.note, row.title));
     assert_eq!(
         row,

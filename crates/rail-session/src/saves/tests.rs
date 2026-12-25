@@ -32,6 +32,7 @@ impl Drop for Folder {
 fn documents() -> SavedDocuments {
     let (railway, timetable) = load_scenario(&TUTORIAL, TUTORIAL.default_timetable).unwrap();
     SavedDocuments {
+        name: railway.name,
         railway: railway.data,
         timetable: timetable.timetable,
         save_format: DocumentFileFormat::Json,
@@ -367,4 +368,48 @@ fn captures_no_session_outside_operate_mode_or_after_it_failed() {
     assert!(!kept(AppMode::Operate, true));
     assert!(!kept(AppMode::Railway, false));
     assert!(!kept(AppMode::Timetable, false));
+}
+
+#[test]
+fn a_save_keeps_what_its_railway_was_called() {
+    let folder = Folder::new();
+    let store = folder.store();
+    write(&store, "a");
+    let name = documents().name;
+    assert_eq!(store.read("a").unwrap().documents.name, name);
+    session_only(&store, "a", None);
+    assert_eq!(store.read("a").unwrap().documents.name, name);
+}
+
+#[test]
+fn damaged_saves_are_listed_apart() {
+    let folder = Folder::new();
+    let store = folder.store();
+    assert!(store.damaged().unwrap().is_empty());
+    write(&store, "a");
+    write(&store, "b");
+    fs::write(folder.file("b", DETAILS), "{").unwrap();
+    assert_eq!(names(&store), ["a"]);
+    let damaged = store.damaged().unwrap();
+    assert_eq!(damaged.len(), 1);
+    assert_eq!(damaged[0].id, "b");
+    store.delete("b").unwrap();
+    assert!(store.damaged().unwrap().is_empty());
+}
+
+#[test]
+fn a_save_that_cannot_be_read_is_set_aside_and_kept() {
+    let folder = Folder::new();
+    let store = folder.store();
+    assert!(store.read_or_set_aside(AUTOSAVE_ID).unwrap().is_none());
+    write(&store, AUTOSAVE_ID);
+    assert!(store.read_or_set_aside(AUTOSAVE_ID).unwrap().is_some());
+    fs::write(folder.file(AUTOSAVE_ID, DETAILS), "not json").unwrap();
+    let aside = store.read_or_set_aside(AUTOSAVE_ID).unwrap_err();
+    assert!(aside.kept_at.join(DETAILS).is_file());
+    assert!(!folder.0.join(AUTOSAVE_ID).exists());
+    assert!(store.damaged().unwrap().is_empty());
+    write(&store, AUTOSAVE_ID);
+    store.delete(AUTOSAVE_ID).unwrap();
+    assert!(aside.kept_at.join(DETAILS).is_file());
 }

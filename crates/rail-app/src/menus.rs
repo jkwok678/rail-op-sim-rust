@@ -80,6 +80,7 @@ fn item(item: Item, settings: &Settings) -> MenuItem {
                 Command::Theme(choice) => settings.theme == choice,
                 Command::Key(_)
                 | Command::Scenario(_)
+                | Command::Home
                 | Command::Restart
                 | Command::SaveLog
                 | Command::Summary
@@ -102,6 +103,8 @@ fn file_menu(settings: &Settings) -> Menu {
         .map(|at| item(Do(Command::Scenario(at)), settings))
         .collect::<Vec<_>>();
     Menu::new("File").items([
+        item(Do(Command::Home), settings),
+        MenuItem::separator(),
         item(key(Id::Load), settings),
         MenuItem::submenu(Menu::new("Open Scenario").items(scenarios)),
         item(key(Id::Save), settings),

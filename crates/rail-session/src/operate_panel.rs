@@ -193,10 +193,11 @@ pub enum TrainList {
     Error(String),
     Starting,
     Empty(&'static str),
-    Rows(Vec<TrainRow>),
+    /// How many trains there are: `train_row` words each, as it comes into view.
+    Rows(usize),
 }
 
-fn train_row(train: &TrainView) -> TrainRow {
+pub fn train_row(train: &TrainView) -> TrainRow {
     let reminder = train.reminder.as_deref().filter(|r| !r.is_empty());
     let title: Vec<&str> = [Some(train.description.as_str()), reminder]
         .into_iter()
@@ -222,7 +223,7 @@ pub fn train_list(view: Option<&SimView>, status: SessionStatus, error: Option<&
         SessionStatus::Ready => {
             let trains = view.map_or(&[][..], |view| &view.trains);
             if !trains.is_empty() {
-                TrainList::Rows(trains.iter().map(train_row).collect())
+                TrainList::Rows(trains.len())
             } else if view.is_some_and(|view| view.run == RunState::Prestart) {
                 TrainList::Empty(
                     "The clock has not started. Press Run to start it — trains enter at their booked times.",

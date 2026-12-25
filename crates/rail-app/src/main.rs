@@ -3,14 +3,23 @@
 use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use gpui_kit::{prelude::*, *};
-use rail_app::{art::ArtLibrary, fps, platform, railway::Source, shell, theme};
+use rail_app::{art::ArtLibrary, fps, platform, railway::Source, shell, sound, theme};
+use rail_session::saves::default_folder;
 
 fn main() -> ExitCode {
     let mut files = Vec::new();
     let mut timed = false;
-    for argument in std::env::args_os().skip(1) {
+    let mut data = None;
+    let mut arguments = std::env::args_os().skip(1);
+    while let Some(argument) = arguments.next() {
         if argument == "--fps" {
             timed = true;
+        } else if argument == "--data" {
+            let Some(folder) = arguments.next() else {
+                eprintln!("rail-app: --data needs a folder");
+                return ExitCode::FAILURE;
+            };
+            data = Some(PathBuf::from(folder));
         } else {
             files.push(PathBuf::from(argument));
         }
@@ -20,6 +29,8 @@ fn main() -> ExitCode {
         1 => files.pop().map(Source::File),
         _ => Some(Source::Files(files)),
     };
+    // why: a timing run must leave the player's last session alone.
+    let saves = data.or_else(|| default_folder().filter(|_| !timed));
     let art = match ArtLibrary::load() {
         Ok(art) => Arc::new(art),
         Err(error) => {
@@ -28,7 +39,7 @@ fn main() -> ExitCode {
         }
     };
     application()
-        .with_assets(assets::Assets)
+        .with_assets(assets::AllAssets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             if let Err(error) = shell::init(cx) {
@@ -59,11 +70,15 @@ fn main() -> ExitCode {
                     let mut shell = shell::Shell::new(Arc::default(), art, window, cx);
                     let app = shell.app().clone();
                     app.update(cx, |app, cx| {
+                        app.sound = sound::system_sound();
                         if let Some(path) = platform::settings_file() {
                             app.remember_settings(path, cx);
                         }
                     });
                     theme::apply(app.read(cx).settings().theme, Some(window), cx);
+                    if let Some(folder) = saves {
+                        shell.keep_saves_in(folder, window, cx);
+                    }
                     match source {
                         Some(source) => shell.open(source, window, cx),
                         None => app.update(cx, |app, cx| app.set_home_open(true, cx)),
