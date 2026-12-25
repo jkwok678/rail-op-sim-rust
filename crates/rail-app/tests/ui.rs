@@ -247,7 +247,7 @@ fn a_real_railway_opens_fitted_and_pans_and_zooms(cx: &mut TestAppContext) {
         cx.window_title().as_deref(),
         Some("Lea Valley.railway.yaml \u{2014} rail-op-sim")
     );
-    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    assert!(cx.read(|cx| shell.read(cx).problem(cx).is_none()));
     let fitted = camera(&map, cx);
     let (painted, scene_cells) = cx.read(|cx| {
         let map = map.read(cx);
@@ -294,8 +294,8 @@ fn a_bad_file_is_explained_and_the_railway_stays(cx: &mut TestAppContext) {
     let bad = TempFile::new("bad.yaml", "version: 99\n");
 
     load(&shell, Source::File(bad.0.clone()), cx);
-    let problem = cx.read(|cx| shell.read(cx).problem().map(str::to_owned));
-    let name = Source::File(bad.0.clone()).name();
+    let problem = cx.read(|cx| shell.read(cx).problem(cx).map(str::to_owned));
+    let name = bad.0.file_name().unwrap().to_string_lossy().into_owned();
     assert_eq!(
         problem,
         Some(format!("{name}: Unsupported map version: 99 (expected 1)."))
@@ -308,7 +308,7 @@ fn a_bad_file_is_explained_and_the_railway_stays(cx: &mut TestAppContext) {
         Source::File(test_data("GB-Midland-Main-Line-South/railway.yaml")),
         cx,
     );
-    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    assert!(cx.read(|cx| shell.read(cx).problem(cx).is_none()));
     assert_eq!(
         cx.window_title().as_deref(),
         Some("railway.yaml \u{2014} rail-op-sim")
@@ -324,11 +324,11 @@ fn the_open_key_and_button_ask_for_a_file_and_load_it(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("secondary-o");
     assert!(cx.did_prompt_for_paths());
     cx.simulate_path_prompt_response(|options| {
-        assert!(options.files && !options.directories && !options.multiple);
+        assert!(options.files && !options.directories && options.multiple);
         None
     });
     frame(cx);
-    assert!(cx.read(|cx| shell.read(cx).problem().is_none()));
+    assert!(cx.read(|cx| shell.read(cx).problem(cx).is_none()));
     assert_eq!(cx.read(|cx| map.read(cx).scene().cells.len()), cells);
 
     cx.update(|window, cx| window.click("open", cx));

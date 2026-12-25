@@ -1,6 +1,6 @@
 //! Lays out a railway's parts as a scene, in the web app's paint order.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use rail_core::{
     enums::ParapetType,
@@ -11,7 +11,7 @@ use rail_core::{
 use crate::{
     art::{ArtId, Rgb},
     piece_art::{PieceArt, PieceFlags},
-    scene::{MapScene, SceneCell, SceneLabel},
+    scene::{MapScene, SceneCell, SceneLabel, SceneTrack},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,17 +66,35 @@ pub fn build<'a>(
 ) -> MapScene {
     let mut tracks = Vec::new();
     let mut fittings = Vec::new();
-    let mut occupied = BTreeSet::new();
+    // why: the places are within their own lists until those are joined.
+    let mut occupied = BTreeMap::new();
     for Piece { x, y, data, flags } in pieces {
-        occupied.insert((x, y));
         let layers = art.track(data, flags);
         let cell = |art: ArtId| SceneCell { x, y, art };
+        let base = layers.base.map(|_| tracks.len());
         tracks.extend(layers.base.map(cell));
         fittings.extend(
             layers
                 .layers()
                 .skip(usize::from(layers.base.is_some()))
                 .map(cell),
+        );
+        // why: the crossing is the top layer, so it went in last.
+        let crossing = layers.crossing.and_then(|_| fittings.len().checked_sub(1));
+        occupied.insert(
+            (x, y),
+            SceneTrack {
+                base,
+                crossing,
+                kind: data.kind(),
+                level_crossing: matches!(
+                    data,
+                    TrackData::Straight {
+                        level_crossing: true,
+                        ..
+                    }
+                ),
+            },
         );
     }
 
@@ -89,7 +107,7 @@ pub fn build<'a>(
             y,
             art: art.named_location(named),
         };
-        if occupied.contains(&(x, y)) {
+        if occupied.contains_key(&(x, y)) {
             cells.push(cell);
         } else {
             elements.push(cell);
@@ -112,6 +130,12 @@ pub fn build<'a>(
                 Some(SceneCell { x, y, art })
             }),
     );
+    let under = cells.len();
+    let below_fittings = under + tracks.len() + elements.len();
+    for track in occupied.values_mut() {
+        track.base = track.base.map(|at| at + under);
+        track.crossing = track.crossing.map(|at| at + below_fittings);
+    }
     cells.append(&mut tracks);
     cells.append(&mut elements);
     cells.append(&mut fittings);
@@ -120,6 +144,7 @@ pub fn build<'a>(
         cells,
         labels: texts.into_iter().map(label).collect(),
         headcodes: Vec::new(),
+        tracks: occupied,
         home: None,
     }
 }

@@ -12,6 +12,14 @@ workspace = true
 [dependencies]
 gpui-kit.workspace = true
 rail-core.workspace = true
+rail-session.workspace = true
+rail-sim.workspace = true
+indexmap.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# why: the engine's thread wakes the window through a channel.
+futures = "0.3"
+dirs = "6"
 # why: GPUI paints images as `image` frames in a `SmallVec`, and re-exports neither.
 image = { version = "0.25", default-features = false }
 smallvec = "1"

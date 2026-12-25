@@ -1,12 +1,24 @@
-//! The window without a screen: saves a picture of it, or times its frames.
+//! The map without a screen: saves a picture of it, or times its frames.
 //!
 //! cargo run -p rail-app --example headless -- --screenshot out.png [--gallery | --railway file] [--zoom 1.1] [--at x,y] [--size 1200,800] [--scale 2] [--dark]
 //! cargo run --release -p rail-app --example headless -- --bench 3000
 //! cargo run --release -p rail-app --example headless -- --bench "test-data/Lea Valley.railway.yaml"
+//!
+//! `--operate <scenario folder or railway file> [--timetable file] [--minutes 10] [--show-all]`
+//! plays it with automatic routes for that long first, for a picture or, with `--bench operate`,
+//! for timing.
 
 use rail_core::{
     enums::ParapetType,
+    map::RailMap,
+    timetable::{Cell, Timetable},
     track::{SignalAspect, Subtype, TrackData, TrackDataOptions, TrackKind},
+};
+use rail_sim::{
+    disruptions::{FailureKind, RepairBand},
+    engine::{Engine, EngineOptions},
+    types::{RouteKind, SimCommand},
+    view_types::{FailureView, LockedRouteView, PendingRouteView, SimView},
 };
 use std::{
     error::Error,
@@ -27,13 +39,11 @@ use gpui_kit::{
 use rail_app::{
     art::{ArtLibrary, Rgb},
     camera::{CELL_SIZE, Camera, MAX_ZOOM, MIN_ZOOM, vec2},
-    demo,
+    demo, fonts,
     map_view::MapView,
     piece_art::{PieceArt, PieceFlags},
-    railway::Source,
     scene::{MapScene, SceneCell, SceneHeadcode},
     scene_builder::{self, Parapet, Piece, Place, Text},
-    shell::{self, Shell},
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -48,6 +58,10 @@ struct Options {
     scale: f32,
     dark: bool,
     gallery: bool,
+    operate: Option<PathBuf>,
+    timetable: Option<PathBuf>,
+    minutes: u32,
+    show_all: bool,
 }
 
 fn options() -> Result<Options> {
@@ -61,6 +75,10 @@ fn options() -> Result<Options> {
         scale: 2.0,
         dark: false,
         gallery: false,
+        operate: None,
+        timetable: None,
+        minutes: 10,
+        show_all: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -72,12 +90,19 @@ fn options() -> Result<Options> {
             options.gallery = true;
             continue;
         }
+        if flag == "--show-all" {
+            options.show_all = true;
+            continue;
+        }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         let pair = || value.split_once(',').ok_or("expected two numbers, a,b");
         match flag.as_str() {
             "--screenshot" => options.screenshot = Some(value.clone()),
             "--bench" => options.bench = Some(value.clone()),
             "--railway" => options.railway = Some(PathBuf::from(&value)),
+            "--operate" => options.operate = Some(PathBuf::from(&value)),
+            "--timetable" => options.timetable = Some(PathBuf::from(&value)),
+            "--minutes" => options.minutes = value.parse()?,
             "--zoom" => options.zoom = Some(value.parse()?),
             "--scale" => options.scale = value.parse()?,
             "--at" => options.at = Some((pair()?.0.parse()?, pair()?.1.parse()?)),
@@ -91,7 +116,7 @@ fn options() -> Result<Options> {
 struct Headless {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
-    shell: Entity<Shell>,
+    art: Arc<ArtLibrary>,
     map: Entity<MapView>,
 }
 
@@ -110,38 +135,47 @@ impl Headless {
         cx.update(|cx| {
             gpui_kit::init(cx);
             Theme::change(mode, None, cx);
-            shell::init(cx)
+            fonts::register(cx)
         })?;
         let mut built = None;
+        let shown = art.clone();
         let window = cx.open_window(
             size(px(options.size.0), px(options.size.1)),
             |window, cx| {
-                let shell = cx.new(|cx| Shell::new(Arc::new(scene), art, window, cx));
-                built = Some(shell.clone());
-                cx.new(|cx| base::Root::new(shell, window, cx))
+                let map = cx.new(|_| MapView::new(Arc::new(scene), shown));
+                built = Some(map.clone());
+                cx.new(|cx| base::Root::new(map, window, cx))
             },
         )?;
         let window: AnyWindowHandle = window.into();
         cx.simulate_window_scale_factor_change(window, options.scale);
-        let shell: Entity<Shell> = built.ok_or("the window was not built")?;
-        let map = cx.update(|cx| shell.read(cx).map().clone());
+        let map = built.ok_or("the window was not built")?;
         let mut headless = Self {
             cx,
             window,
-            shell,
+            art,
             map,
         };
         headless.frame()?;
         Ok(headless)
     }
 
-    /// Opens a railway file as the app does, and draws what comes of it.
+    /// Opens a railway file and draws what comes of it.
     fn load(&mut self, path: PathBuf) -> Result<()> {
-        let shell = self.shell.clone();
-        self.cx.update_window(self.window, |_, window, cx| {
-            shell.update(cx, |shell, cx| shell.open(Source::File(path), window, cx));
-        })?;
+        let railway = RailMap::from_yaml(&std::fs::read_to_string(path)?)?;
+        let scene = scene_builder::from_map(&PieceArt::new(&self.art)?, &railway);
+        let map = self.map.clone();
+        self.cx.update(|cx| {
+            map.update(cx, |map, cx| map.set_scene(Arc::new(scene), cx));
+        });
         self.frame()
+    }
+
+    fn show(&mut self, view: SimView) {
+        let map = self.map.clone();
+        self.cx.update(|cx| {
+            map.update(cx, |map, cx| map.set_view(Some(Arc::new(view)), cx));
+        });
     }
 
     fn frame(&mut self) -> Result<()> {
@@ -314,6 +348,203 @@ fn gallery_scene(art: &ArtLibrary) -> Result<MapScene> {
     Ok(scene)
 }
 
+/// A scenario being played.
+struct Session {
+    engine: Engine,
+}
+
+impl Session {
+    /// Plays a scenario with every automatic route set.
+    fn play(what: &std::path::Path, options: &Options) -> Result<(Self, PathBuf)> {
+        let folder = what.is_dir();
+        let railway = if folder {
+            what.join("railway.yaml")
+        } else {
+            what.to_owned()
+        };
+        let mut timetable = what.join("timetable.yaml");
+        if !timetable.exists() {
+            timetable = what.join("timetables/0800.yaml");
+        }
+        if let Some(given) = &options.timetable {
+            timetable.clone_from(given);
+        }
+        let map = RailMap::from_yaml(&std::fs::read_to_string(&railway)?)?;
+        let timetable = Timetable::from_yaml(&std::fs::read_to_string(timetable)?)?;
+        let mut session = Self {
+            engine: Engine::new(EngineOptions::new(&map, timetable))?,
+        };
+        session.engine.handle(SimCommand::Run);
+        for second in 0..options.minutes * 60 {
+            if second % 30 == 0 {
+                session.engine.handle(SimCommand::SetAllAutoRoutes);
+            }
+            session.advance(1.0);
+        }
+        Ok((session, railway))
+    }
+
+    fn advance(&mut self, seconds: f64) {
+        self.engine.advance(seconds);
+        // why: a message stops the clock until it is closed.
+        while let Some(message) = self.engine.view().message {
+            self.engine
+                .handle(SimCommand::Acknowledge { id: message.id });
+        }
+    }
+}
+
+/// Lays one of everything over the view, to see how each looks.
+fn decorate(view: &mut SimView) -> Vec<Cell> {
+    let routes: Vec<_> = view.routes.clone();
+    let mut segs = routes.iter().map(|route| route.segs.clone());
+    if let Some(segs) = segs.next() {
+        view.locked_routes.push(LockedRouteView {
+            id: "locked".to_owned(),
+            segs,
+            release_at: view.time + 120.0,
+        });
+    }
+    if let Some(segs) = segs.next() {
+        view.pending_route = Some(PendingRouteView {
+            kind: RouteKind::Preferred,
+            segs,
+        });
+    }
+    view.routes = routes.into_iter().skip(2).collect();
+    for (kind, signal) in view.signals.iter_mut().step_by(3).enumerate() {
+        match kind % 4 {
+            0 => signal.failed = true,
+            1 => signal.calling_on = true,
+            2 => signal.aspect = 1,
+            _ => signal.aspect = 2,
+        }
+    }
+    view.failures = view
+        .points
+        .iter()
+        .take(1)
+        .map(|p| FailureView {
+            gx: p.gx,
+            gy: p.gy,
+            kind: FailureKind::Points,
+            repair: RepairBand::Unknown,
+        })
+        .collect();
+    for (i, train) in view.trains.iter_mut().enumerate() {
+        train.long_service_ref = Some(format!("{}-{}", i + 1, train.headcode));
+        if i == 0 {
+            train.signaller_control = true;
+            train.reminder = Some("note".to_owned());
+        }
+    }
+    view.signals
+        .iter()
+        .skip(1)
+        .step_by(5)
+        .take(3)
+        .map(|s| Cell { gx: s.gx, gy: s.gy })
+        .collect()
+}
+
+fn operate_screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()> {
+    let folder = options.operate.as_deref().ok_or("no scenario")?;
+    let (session, railway) = Session::play(folder, options)?;
+    let mut headless = Headless::open(MapScene::default(), art, options)?;
+    headless.load(railway)?;
+    let mut view = session.engine.view();
+    if options.show_all {
+        let marks = decorate(&mut view);
+        let map = headless.map.clone();
+        headless.cx.update(|cx| {
+            map.update(cx, |map, cx| {
+                map.set_route_marks(marks, cx);
+                map.show_long_refs(true, cx);
+            });
+        });
+    }
+    headless.show(view);
+    headless.frame()?;
+    if let Some(zoom) = options.zoom {
+        let at = options.at.unwrap_or((0.0, 0.0));
+        headless.look_at(zoom, at);
+        headless.frame()?;
+    }
+    save(&mut headless, path)
+}
+
+fn save(headless: &mut Headless, path: &str) -> Result<()> {
+    let window = headless.window;
+    headless.cx.capture_screenshot(window)?.save(path)?;
+    let map = headless.map.clone();
+    let (painted, bounds) = headless
+        .cx
+        .update(|cx| (map.read(cx).painted(), map.read(cx).scene().bounds()));
+    let zoom = headless.camera().zoom();
+    println!("{path}: zoom {zoom:.3}, {painted:?}, {bounds:?}");
+    Ok(())
+}
+
+/// Times frames of a session in play: the whole railway and then close up, panned
+/// while the trains slide and a new view comes every tenth of a second.
+fn operate_bench(art: Arc<ArtLibrary>, options: &Options) -> Result<()> {
+    let folder = options.operate.as_deref().ok_or("no scenario")?;
+    let (mut session, railway) = Session::play(folder, options)?;
+    let mut headless = Headless::open(MapScene::default(), art, options)?;
+    headless.load(railway)?;
+    let mut view = session.engine.view();
+    if options.show_all {
+        decorate(&mut view);
+    }
+    println!(
+        "{}: {} trains, {} signals, {} routes",
+        folder.display(),
+        view.trains.len(),
+        view.signals.len(),
+        view.routes.len()
+    );
+    headless.show(view);
+    let whole = headless.camera();
+    let map = headless.map.clone();
+    let bounds = headless
+        .cx
+        .update(|cx| map.read(cx).scene().bounds())
+        .ok_or("there is nothing to draw")?;
+    let middle = (
+        f64::from(bounds.min_x + bounds.max_x) / 2.0,
+        f64::from(bounds.min_y + bounds.max_y) / 2.0,
+    );
+    for (name, zoom) in [
+        ("operating, whole railway", whole.zoom()),
+        ("operating, 40 point cells", 40.0 / CELL_SIZE),
+    ] {
+        let mut frame = 0u32;
+        let mut changes = Vec::new();
+        time(&mut headless, name, 600, |headless, along| {
+            frame += 1;
+            headless.cx.advance_clock(Duration::from_micros(8333));
+            // why: twelve frames of a 120 Hz screen to each update.
+            if frame.is_multiple_of(12) {
+                session.advance(0.1);
+                let view = session.engine.view();
+                let start = Instant::now();
+                headless.show(view);
+                changes.push(start.elapsed());
+            }
+            headless.look_at(zoom, (middle.0 + along * 2.0 + 0.01, middle.1));
+        })?;
+        changes.sort();
+        println!(
+            "  a new view: median {:.2} ms, worst {:.2} ms",
+            changes
+                .get(changes.len() / 2)
+                .map_or(0.0, |t| t.as_secs_f64() * 1000.0),
+            changes.last().map_or(0.0, |t| t.as_secs_f64() * 1000.0),
+        );
+    }
+    Ok(())
+}
+
 fn screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()> {
     let scene = if options.gallery {
         gallery_scene(&art)?
@@ -330,15 +561,7 @@ fn screenshot(art: Arc<ArtLibrary>, path: &str, options: &Options) -> Result<()>
         headless.look_at(zoom, options.at.unwrap_or((0.0, 0.0)));
         headless.frame()?;
     }
-    let window = headless.window;
-    headless.cx.capture_screenshot(window)?.save(path)?;
-    let map = headless.map.clone();
-    let (painted, bounds) = headless
-        .cx
-        .update(|cx| (map.read(cx).painted(), map.read(cx).scene().bounds()));
-    let zoom = headless.camera().zoom();
-    println!("{path}: zoom {zoom:.3}, {painted:?}, {bounds:?}");
-    Ok(())
+    save(&mut headless, path)
 }
 
 /// Rows of track across a square, with a signal and a platform here and there.
@@ -400,7 +623,7 @@ fn time(
         cells.push(headless.cx.update(|cx| map.read(cx).painted().cells));
     }
     let drawn = drawn(headless) - before;
-    if drawn != u64::from(frames) {
+    if drawn < u64::from(frames) {
         return Err(format!("{name}: {drawn} frames were drawn for {frames} steps").into());
     }
     let over = times.iter().filter(|&&time| time > BUDGET).count();
@@ -526,9 +749,11 @@ fn bench(art: Arc<ArtLibrary>, what: &str, options: &Options) -> Result<()> {
 fn main() -> Result<()> {
     let options = options()?;
     let art = Arc::new(ArtLibrary::load()?);
-    match (&options.screenshot, &options.bench) {
-        (Some(path), _) => screenshot(art, path, &options),
-        (None, Some(what)) => bench(art, what, &options),
-        (None, None) => Err("give --screenshot <file.png> or --bench <cells|file>".into()),
+    match (&options.screenshot, &options.bench, &options.operate) {
+        (Some(path), _, Some(_)) => operate_screenshot(art, path, &options),
+        (Some(path), _, None) => screenshot(art, path, &options),
+        (None, Some(_), Some(_)) => operate_bench(art, &options),
+        (None, Some(what), None) => bench(art, what, &options),
+        (None, None, _) => Err("give --screenshot <file.png> or --bench <cells|file>".into()),
     }
 }

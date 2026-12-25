@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use rail_core::map::HomeView;
+use rail_core::{map::HomeView, track::TrackKind};
 
 use crate::{
     art::{ArtId, Rgb},
@@ -43,12 +43,23 @@ pub struct SceneHeadcode {
     pub fill: Rgb,
 }
 
+/// A cell with track, for what operate mode draws over it and what a click there means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneTrack {
+    /// Where its own art, and its level crossing's, come in [`MapScene::cells`].
+    pub base: Option<usize>,
+    pub crossing: Option<usize>,
+    pub kind: TrackKind,
+    pub level_crossing: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MapScene {
     /// Painted in order, so what shares a cell stacks from first to last.
     pub cells: Vec<SceneCell>,
     pub labels: Vec<SceneLabel>,
     pub headcodes: Vec<SceneHeadcode>,
+    pub tracks: BTreeMap<(i32, i32), SceneTrack>,
     /// The view the railway opens on; without one it opens fitted.
     pub home: Option<HomeView>,
 }

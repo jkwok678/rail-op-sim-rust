@@ -9,14 +9,17 @@ use ttf_parser::{Face, OutlineBuilder};
 use crate::{art::Rgb, camera::CELL_SIZE, fonts};
 
 /// World pixels, in the web app's proportions.
-const PLATE_HEIGHT: f64 = CELL_SIZE * 0.42;
+pub const PLATE_HEIGHT: f64 = CELL_SIZE * 0.42;
 const FONT_SIZE: f64 = CELL_SIZE * 0.36;
-const PADDING: f64 = CELL_SIZE * 0.12;
+pub const PADDING: f64 = CELL_SIZE * 0.12;
 /// why: the headcode font is monospaced, so its width is known without measuring.
-const GLYPH_WIDTH: f64 = FONT_SIZE * 0.6;
+pub const GLYPH_WIDTH: f64 = FONT_SIZE * 0.6;
 /// why: half the height of a capital, which puts the text in the middle of the plate.
 const BASELINE: f64 = FONT_SIZE * 0.365;
 const TEXT_COLOUR: &str = "#0f172a";
+/// why: keeps level text readable on the dark theme too.
+const OUTLINE_COLOUR: &str = "#f8fafc";
+const OUTLINE_WIDTH: f64 = 3.0;
 
 /// Degrees in (-90, 90], which keeps a headcode in the right-way-up half-turn.
 pub fn upright(degrees: f64) -> f64 {
@@ -36,21 +39,21 @@ pub struct Plate {
     pub height: i32,
 }
 
-/// `scale` is device pixels to the world pixel.
-pub fn plate(text: &str, degrees: f64, fill: Rgb, scale: f64) -> Plate {
-    let degrees = upright(degrees);
-    let glyphs = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
-    let length = f64::from(glyphs) * GLYPH_WIDTH + PADDING;
+/// The pixels across and down a box of this size turned by `degrees`.
+fn turned_extent(length: f64, height: f64, degrees: f64, scale: f64) -> (i32, i32) {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let extent = |along: f64, across: f64| {
         // why: a margin for anti-aliasing, and even so the centre falls on a pixel corner.
         let pixels = ((along.abs() + across.abs()) * scale / 2.0).ceil() as i32;
         (pixels + 1) * 2
     };
-    let width = extent(length * cos, PLATE_HEIGHT * sin);
-    let height = extent(length * sin, PLATE_HEIGHT * cos);
+    (
+        extent(length * cos, height * sin),
+        extent(length * sin, height * cos),
+    )
+}
 
-    let Rgb(r, g, b) = fill;
+fn open_svg(width: i32, height: i32, degrees: f64, scale: f64) -> String {
     let mut svg = String::new();
     // why: writing to a `String` cannot fail.
     let _ = write!(
@@ -63,33 +66,83 @@ pub fn plate(text: &str, degrees: f64, fill: Rgb, scale: f64) -> Plate {
         width / 2,
         height / 2,
     );
+    svg
+}
+
+fn length_of(text: &str) -> (f64, f64) {
+    let glyphs = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+    let across = f64::from(glyphs) * GLYPH_WIDTH;
+    (across, across + PADDING)
+}
+
+/// The glyphs' outlines, centred across and on the baseline, each with `style`.
+fn write_glyphs(svg: &mut String, text: &str, style: &str, units_stroke: f64) {
+    let Ok(font) = Face::parse(fonts::HEADCODE_FONT, 0) else {
+        return;
+    };
+    let units = FONT_SIZE / f64::from(font.units_per_em());
+    let mut x = -length_of(text).0 / 2.0;
+    // why: the stroke is scaled with the outline it goes round.
+    let stroke = units_stroke / units;
+    for character in text.chars() {
+        let mut outline = Outline(String::new());
+        let drawn = font
+            .glyph_index(character)
+            .and_then(|glyph| font.outline_glyph(glyph, &mut outline));
+        if drawn.is_some() {
+            // why: a glyph's +Y is up, and the SVG's is down.
+            let _ = write!(
+                svg,
+                r##"<path {style} stroke-width="{stroke}" transform="translate({x} {BASELINE}) scale({units} -{units})" d="{}"/>"##,
+                outline.0,
+            );
+        }
+        x += GLYPH_WIDTH;
+    }
+}
+
+/// `scale` is device pixels to the world pixel.
+pub fn plate(text: &str, degrees: f64, fill: Rgb, scale: f64) -> Plate {
+    let degrees = upright(degrees);
+    let length = length_of(text).1;
+    let (width, height) = turned_extent(length, PLATE_HEIGHT, degrees, scale);
+
+    let Rgb(r, g, b) = fill;
+    let mut svg = open_svg(width, height, degrees, scale);
     let _ = write!(
         svg,
         r##"<rect x="{}" y="{}" width="{length}" height="{PLATE_HEIGHT}" fill="#{r:02x}{g:02x}{b:02x}"/>"##,
         -length / 2.0,
         -PLATE_HEIGHT / 2.0,
     );
-    if let Ok(font) = Face::parse(fonts::HEADCODE_FONT, 0) {
-        let units = FONT_SIZE / f64::from(font.units_per_em());
-        let _ = write!(svg, r##"<g fill="{TEXT_COLOUR}">"##);
-        let mut x = -f64::from(glyphs) * GLYPH_WIDTH / 2.0;
-        for character in text.chars() {
-            let mut outline = Outline(String::new());
-            let drawn = font
-                .glyph_index(character)
-                .and_then(|glyph| font.outline_glyph(glyph, &mut outline));
-            if drawn.is_some() {
-                // why: a glyph's +Y is up, and the SVG's is down.
-                let _ = write!(
-                    svg,
-                    r##"<path transform="translate({x} {BASELINE}) scale({units} -{units})" d="{}"/>"##,
-                    outline.0,
-                );
-            }
-            x += GLYPH_WIDTH;
-        }
-        svg.push_str("</g>");
-    }
+    let style = format!(r##"fill="{TEXT_COLOUR}""##);
+    write_glyphs(&mut svg, text, &style, 0.0);
+    svg.push_str("</g></svg>");
+    Plate { svg, width, height }
+}
+
+/// A headcode's letters alone, turned about their middle.
+pub fn letters(text: &str, degrees: f64, scale: f64) -> Plate {
+    let degrees = upright(degrees);
+    let (width, height) = turned_extent(length_of(text).1, PLATE_HEIGHT, degrees, scale);
+    let mut svg = open_svg(width, height, degrees, scale);
+    let style = format!(r##"fill="{TEXT_COLOUR}""##);
+    write_glyphs(&mut svg, text, &style, 0.0);
+    svg.push_str("</g></svg>");
+    Plate { svg, width, height }
+}
+
+/// Level text with a light outline, for what lies on the map and not on a plate.
+/// Its picture's bottom left corner goes where the text is anchored.
+pub fn outlined(text: &str, scale: f64) -> Plate {
+    let length = length_of(text).1;
+    let (width, height) = turned_extent(length, PLATE_HEIGHT, 0.0, scale);
+    let mut svg = open_svg(width, height, 0.0, scale);
+    // why: the outline goes under the letters, so it does not thin them.
+    let outline = format!(r##"fill="none" stroke="{OUTLINE_COLOUR}" stroke-linejoin="round""##);
+    write_glyphs(&mut svg, text, &outline, OUTLINE_WIDTH);
+    let style = format!(r##"fill="{TEXT_COLOUR}""##);
+    write_glyphs(&mut svg, text, &style, 0.0);
     svg.push_str("</g></svg>");
     Plate { svg, width, height }
 }

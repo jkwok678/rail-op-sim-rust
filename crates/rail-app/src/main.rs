@@ -3,18 +3,23 @@
 use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use gpui_kit::{prelude::*, *};
-use rail_app::{art::ArtLibrary, fps, railway::Source, shell};
+use rail_app::{art::ArtLibrary, fps, platform, railway::Source, shell, theme};
 
 fn main() -> ExitCode {
-    let mut source = Source::Bundled;
+    let mut files = Vec::new();
     let mut timed = false;
     for argument in std::env::args_os().skip(1) {
         if argument == "--fps" {
             timed = true;
         } else {
-            source = Source::File(PathBuf::from(argument));
+            files.push(PathBuf::from(argument));
         }
     }
+    let source = match files.len() {
+        0 => timed.then_some(Source::Bundled),
+        1 => files.pop().map(Source::File),
+        _ => Some(Source::Files(files)),
+    };
     let art = match ArtLibrary::load() {
         Ok(art) => Arc::new(art),
         Err(error) => {
@@ -52,7 +57,17 @@ fn main() -> ExitCode {
             gpui_kit::open_window(options, cx, move |window, cx| {
                 cx.new(|cx| {
                     let mut shell = shell::Shell::new(Arc::default(), art, window, cx);
-                    shell.open(source, window, cx);
+                    let app = shell.app().clone();
+                    app.update(cx, |app, cx| {
+                        if let Some(path) = platform::settings_file() {
+                            app.remember_settings(path, cx);
+                        }
+                    });
+                    theme::apply(app.read(cx).settings().theme, Some(window), cx);
+                    match source {
+                        Some(source) => shell.open(source, window, cx),
+                        None => app.update(cx, |app, cx| app.set_home_open(true, cx)),
+                    }
                     if timed {
                         fps::run(shell.map().clone(), window, cx);
                     }

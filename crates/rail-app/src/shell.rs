@@ -1,61 +1,113 @@
-//! The window: its toolbar, its shortcuts, opening a railway and the map.
+//! The window: the map and what is around it, the open documents and the session.
+
+mod model;
+mod shortcuts_dialog;
+mod toolbar;
 
 use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    component::{ActiveTheme as _, alert::Alert, button::Button},
+    component::{
+        ActiveTheme as _, Sizable as _,
+        alert::Alert,
+        button::Button,
+        slider::{SliderEvent, SliderState},
+    },
     prelude::*,
     *,
 };
+use rail_core::{
+    map::{RailMap, connectivity::ConnectivityReport},
+    timetable::Cell,
+};
+use rail_session::{
+    documents::{OperateBlocked, RailwayFile, SCENARIOS, TimetableFile, check_operate},
+    file_stamp::FileTime,
+    messages::SessionSource,
+    saves::OpenedSave,
+    session::{Effect, SessionStatus},
+    shortcuts::{EscapeAction, EscapeContext, ShortcutId, ShortcutState, resolve_escape},
+};
+use rail_sim::{clock::SpeedStep, snapshot::EngineSnapshot, types::RouteKind};
+
+pub use model::{AppEvent, AppModel};
+pub use toolbar::PAN_BUTTON_STEP;
 
 use crate::{
     art::ArtLibrary,
+    camera::{MAX_ZOOM, MIN_ZOOM, vec2},
+    commands::{self, Command, Pan, Run},
     fonts,
-    map_view::MapView,
-    railway::{self, Source},
+    map_view::{MapEvent, MapView},
+    menus,
+    operate::{self, Operation},
+    panels::{dialogs::Dialogs, operate_panel::OperatePanel, overlays, welcome::Welcome},
+    railway::{self, LoadedRailway, OpenError, Source},
     scene::MapScene,
+    settings::{Settings, ThemeChoice},
+    side_panel, status_bar, theme,
 };
 
-actions!(
-    rail,
-    [OpenFile, FitToView, ZoomIn, ZoomOut, CloseWindow, Quit]
-);
-
 pub const APP_NAME: &str = "rail-op-sim";
-const CONTEXT: &str = "Rail";
+/// How far one press of an arrow key moves the map, in points.
+const PAN_KEY_STEP: f64 = 40.0;
 
 /// Call once, after `gpui_kit::init`.
 pub fn init(cx: &mut App) -> Result<()> {
     fonts::register(cx)?;
-    // why: the view keys are the web app's.
-    let bindings: [(&str, Box<dyn Action>); 6] = [
-        ("secondary-o", Box::new(OpenFile)),
-        ("f", Box::new(FitToView)),
-        ("=", Box::new(ZoomIn)),
-        ("-", Box::new(ZoomOut)),
-        ("secondary-w", Box::new(CloseWindow)),
-        ("secondary-q", Box::new(Quit)),
-    ];
-    let context = Rc::new(KeyBindingContextPredicate::parse(CONTEXT)?);
-    let mut loaded = Vec::new();
-    for (keys, action) in bindings {
-        // why: only `load` knows what `secondary` means on this system.
-        let binding = KeyBinding::load(keys, action, Some(context.clone()), false, None, cx)?;
-        loaded.push(binding);
-    }
-    cx.bind_keys(loaded);
-    cx.on_action(|_: &Quit, cx| cx.quit());
-    Ok(())
+    theme::init(cx)?;
+    commands::init(cx)
+}
+
+/// The parts of the window that last as long as one session.
+struct Operating {
+    operation: Operation,
+    panel: Entity<OperatePanel>,
+    column: Entity<overlays::Column>,
+    layer: Entity<overlays::Layer>,
+    dialogs: Entity<Dialogs>,
+    _observe: Subscription,
 }
 
 pub struct Shell {
+    app: Entity<AppModel>,
     map: Entity<MapView>,
     art: Arc<ArtLibrary>,
     focus: FocusHandle,
-    problem: Option<SharedString>,
+    welcome: Entity<Welcome>,
+    operating: Option<Operating>,
+    /// Why what is open cannot be operated.
+    blocked: Option<OperateBlocked>,
+    panel_hidden: bool,
+    shown_problem: Option<Cell>,
+    slider: Entity<SliderState>,
+    zoom_shown: f64,
+    /// The settings the map and the menu bar were last told of.
+    applied: Option<Settings>,
     /// why: a newer open replaces the task, which drops the older one.
     loading: Task<()>,
     choosing: Task<()>,
+    saving: Task<()>,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// What a background load hands back.
+struct Opened {
+    railway: Option<LoadedRailway>,
+    timetable: Option<TimetableFile>,
+    blocked: Option<OperateBlocked>,
+    snapshot: Option<Arc<EngineSnapshot>>,
+}
+
+fn blocked_by(
+    railway: Option<&Arc<RailMap>>,
+    timetable: Option<&TimetableFile>,
+) -> Option<OperateBlocked> {
+    match (railway, timetable) {
+        (None, _) => Some(OperateBlocked::NoRailway),
+        (Some(_), None) => Some(OperateBlocked::NoTimetable),
+        (Some(map), Some(file)) => check_operate(map, &file.timetable).err(),
+    }
 }
 
 impl Shell {
@@ -67,134 +119,716 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self {
-            map: cx.new(|_| MapView::new(scene, art.clone())),
+        let app = cx.new(|_| AppModel::default());
+        let map = cx.new(|_| MapView::new(scene, art.clone()));
+        let welcome = cx.new(|cx| Welcome::new(map.clone(), app.clone(), window, cx));
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(MIN_ZOOM as f32)
+                .max(MAX_ZOOM as f32)
+                .step(0.01)
+        });
+        let subscriptions = vec![
+            cx.subscribe_in(&app, window, Self::on_app_event),
+            cx.observe_in(&app, window, |this, _, window, cx| {
+                this.apply_settings(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&map, |this, _, event, cx| {
+                if let (MapEvent::Clicked(click, _), Some(operating)) = (event, &this.operating) {
+                    operate::click(&operating.operation.session, click, cx);
+                }
+            }),
+            cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+                if let SliderEvent::Change(value) = event {
+                    this.zoom_to(f64::from(value.end()), cx);
+                }
+            }),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                if this.app.read(cx).settings().theme == ThemeChoice::System {
+                    theme::apply(ThemeChoice::System, Some(window), cx);
+                }
+            }),
+            // why: a panel that goes away takes the focus with it, and the keys would then reach nothing.
+            cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
+        ];
+        let mut shell = Self {
+            app,
+            map,
             art,
             focus,
-            problem: None,
+            welcome,
+            operating: None,
+            blocked: None,
+            panel_hidden: false,
+            shown_problem: None,
+            slider,
+            zoom_shown: 1.0,
+            applied: None,
             loading: Task::ready(()),
             choosing: Task::ready(()),
-        }
+            saving: Task::ready(()),
+            _subscriptions: subscriptions,
+        };
+        shell.apply_settings(window, cx);
+        shell
     }
 
     pub fn map(&self) -> &Entity<MapView> {
         &self.map
     }
 
-    /// Why the last file could not be opened.
-    pub fn problem(&self) -> Option<&str> {
-        self.problem.as_deref()
+    pub fn app(&self) -> &Entity<AppModel> {
+        &self.app
     }
 
-    /// Loads a railway off the main thread and shows it. If it cannot be
-    /// loaded, what is on screen stays and the reason is shown.
+    /// Why the last thing asked for could not be done.
+    pub fn problem<'a>(&self, cx: &'a App) -> Option<&'a str> {
+        self.app.read(cx).problem().map(SharedString::as_ref)
+    }
+
+    /// Why what is open cannot be operated.
+    pub fn blocked(&self) -> Option<OperateBlocked> {
+        self.blocked
+    }
+
+    pub(crate) fn track_state<'a>(
+        &self,
+        app: &'a AppModel,
+    ) -> Option<(&'a RailMap, &'a ConnectivityReport)> {
+        app.railway
+            .as_ref()
+            .map(|(file, report)| (file.map.as_ref(), report.as_ref()))
+    }
+
+    /// Loads off the main thread and shows what was opened. If it cannot be
+    /// loaded, what is open stays and the reason is shown.
     pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
         let art = self.art.clone();
+        let app = self.app.read(cx);
+        let held_map = app.railway().map(|file| Arc::clone(&file.map));
+        let held_timetable = app.timetable().cloned();
+        self.load(window, cx, move || {
+            let loaded = railway::load(&source, &art)?;
+            let map = loaded
+                .railway
+                .as_ref()
+                .map(|railway| &railway.file.map)
+                .or(held_map.as_ref());
+            let timetable = loaded.timetable.as_ref().or(held_timetable.as_ref());
+            let blocked = blocked_by(map, timetable);
+            Ok(Opened {
+                railway: loaded.railway,
+                timetable: loaded.timetable,
+                blocked,
+                snapshot: None,
+            })
+        });
+    }
+
+    /// Takes up a save, resuming its session if it has one.
+    fn resume(&mut self, save: OpenedSave, window: &mut Window, cx: &mut Context<Self>) {
+        let art = self.art.clone();
+        self.load(window, cx, move || {
+            let file = RailwayFile {
+                name: save.record.name.clone(),
+                data: save.documents.railway,
+                map: save.map,
+                format: save.documents.save_format,
+            };
+            let timetable = TimetableFile {
+                name: save.record.name,
+                timetable: save.documents.timetable,
+                format: save.documents.save_format,
+            };
+            let blocked = blocked_by(Some(&file.map), Some(&timetable));
+            Ok(Opened {
+                railway: Some(railway::lay_out(file, &art)?),
+                timetable: Some(timetable),
+                blocked,
+                snapshot: save.operate,
+            })
+        });
+    }
+
+    fn load(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        load: impl FnOnce() -> Result<Opened, OpenError> + Send + 'static,
+    ) {
         self.loading = cx.spawn_in(window, async move |this, cx| {
-            let name = source.name();
-            let loaded = cx
-                .background_spawn(async move { railway::load(&source, &art) })
-                .await;
+            let loaded = cx.background_spawn(async move { load() }).await;
             // why: this fails only once the window has gone, when there is nothing to show.
-            let _ = this.update_in(cx, |this, window, cx| {
-                match loaded {
-                    Ok(scene) => {
-                        window.set_window_title(&format!("{name} \u{2014} {APP_NAME}"));
-                        this.problem = None;
-                        this.map
-                            .update(cx, |map, cx| map.set_scene(Arc::new(scene), cx));
-                    }
-                    Err(error) => this.problem = Some(format!("{name}: {error}").into()),
-                }
-                cx.notify();
+            let _ = this.update_in(cx, |this, window, cx| match loaded {
+                Ok(opened) => this.show(opened, window, cx),
+                Err(error) => this.set_problem(Some(error.to_string().into()), cx),
             });
         });
     }
 
-    fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show(&mut self, opened: Opened, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_session(cx);
+        if let Some(railway) = opened.railway {
+            window.set_window_title(&format!("{} \u{2014} {APP_NAME}", railway.file.name));
+            self.map
+                .update(cx, |map, cx| map.set_scene(Arc::new(railway.scene), cx));
+            self.shown_problem = None;
+            self.app.update(cx, |app, _| {
+                app.railway = Some((railway.file, Rc::new(railway.report)));
+            });
+        }
+        self.blocked = opened.blocked;
+        self.app.update(cx, |app, cx| {
+            if let Some(timetable) = opened.timetable {
+                app.timetable = Some(timetable);
+            }
+            app.set_problem(None, cx);
+            app.set_home_open(false, cx);
+            app.set_saves_open(false, cx);
+        });
+        if self.blocked.is_none() {
+            self.start_session(opened.snapshot, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_session(
+        &mut self,
+        snapshot: Option<Arc<EngineSnapshot>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let app = self.app.read(cx);
+        let (Some(railway), Some(timetable)) = (app.railway(), app.timetable()) else {
+            return;
+        };
+        let source = SessionSource {
+            map: Arc::clone(&railway.map),
+            timetable: Arc::clone(&timetable.timetable),
+            snapshot,
+        };
+        let engines = app.engines.clone();
+        let operation = operate::open(
+            source,
+            operate::new_seed(),
+            engines,
+            Self::perform,
+            window,
+            cx,
+        );
+        let session = operation.session.clone();
+        self.app
+            .update(cx, |app, _| app.session = Some(session.clone()));
+        let (map, app) = (self.map.clone(), self.app.clone());
+        macro_rules! panel {
+            ($panel:ty) => {
+                cx.new(|cx| <$panel>::new(session.clone(), map.clone(), app.clone(), window, cx))
+            };
+        }
+        let panel = panel!(OperatePanel);
+        let column = panel!(overlays::Column);
+        let layer = panel!(overlays::Layer);
+        let dialogs = panel!(Dialogs);
+        let observe = cx.observe(&session, |this, session, cx| {
+            operate::feed(&session, &this.map, cx);
+            cx.notify();
+        });
+        self.operating = Some(Operating {
+            operation,
+            panel,
+            column,
+            layer,
+            dialogs,
+            _observe: observe,
+        });
+        // why: the app's observers, the welcome and saves panel among them, learn of the session.
+        self.app.update(cx, |_, cx| cx.notify());
+    }
+
+    /// Ends the session, if there is one, without waiting for its engine.
+    fn end_session(&mut self, cx: &mut Context<Self>) {
+        if self.operating.take().is_none() {
+            return;
+        }
+        self.app.update(cx, |app, cx| {
+            app.session = None;
+            cx.notify();
+        });
+        self.map.update(cx, |map, cx| {
+            map.set_view(None, cx);
+            map.set_route_marks(Vec::new(), cx);
+        });
+    }
+
+    fn perform(&mut self, effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
+        match effect {
+            Effect::Beep => {
+                let app = self.app.read(cx);
+                if app.settings().warning_sound {
+                    app.sound.beep();
+                }
+            }
+            Effect::SaveLog { file_name, text } => {
+                self.saving = operate::save_log(
+                    file_name,
+                    text,
+                    |this, problem, cx| this.set_problem(Some(problem.into()), cx),
+                    window,
+                    cx,
+                );
+            }
+            Effect::SnapshotReady(id) => {
+                self.app
+                    .update(cx, |_, cx| cx.emit(AppEvent::SnapshotReady(id)));
+            }
+        }
+    }
+
+    fn on_app_event(
+        &mut self,
+        _: &Entity<AppModel>,
+        event: &AppEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            AppEvent::ChooseFiles => self.choose(window, cx),
+            AppEvent::Open(source) => self.open(source.clone(), window, cx),
+            AppEvent::Resume(save) => self.resume(save.as_ref().clone(), window, cx),
+            AppEvent::SnapshotReady(_) => {}
+        }
+    }
+
+    fn set_problem(&mut self, problem: Option<SharedString>, cx: &mut Context<Self>) {
+        self.app.update(cx, |app, cx| app.set_problem(problem, cx));
+    }
+
+    fn choose_files(&mut self, cx: &mut Context<Self>) {
+        self.app.update(cx, |app, cx| app.choose_files(cx));
+    }
+
+    fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            // why: a railway and its timetable can be picked together.
+            multiple: true,
             prompt: None,
         });
         self.choosing = cx.spawn_in(window, async move |this, cx| {
             // why: a cancelled dialog, or a closed one, changes nothing.
             let chosen = match paths.await {
-                Ok(Ok(Some(paths))) => Ok(paths.into_iter().next()),
+                Ok(Ok(Some(paths))) => Ok(paths),
                 Ok(Err(error)) => Err(error.to_string()),
-                Ok(Ok(None)) | Err(_) => Ok(None),
+                Ok(Ok(None)) | Err(_) => Ok(Vec::new()),
             };
             let _ = this.update_in(cx, |this, window, cx| match chosen {
-                Ok(Some(path)) => this.open(Source::File(path), window, cx),
-                Ok(None) => {}
-                Err(error) => {
-                    this.problem = Some(error.into());
-                    cx.notify();
-                }
+                Ok(mut paths) => match paths.len() {
+                    0 => {}
+                    1 => {
+                        if let Some(path) = paths.pop() {
+                            this.open(Source::File(path), window, cx);
+                        }
+                    }
+                    _ => this.open(Source::Files(paths), window, cx),
+                },
+                Err(error) => this.set_problem(Some(error.into()), cx),
             });
         });
     }
 
-    fn on_map(&self, cx: &mut Context<Self>, act: fn(&mut MapView, &mut Context<MapView>)) {
-        self.map.update(cx, act);
+    fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = *self.app.read(cx).settings();
+        let before = self.applied.replace(settings);
+        if before == Some(settings) {
+            return;
+        }
+        // why: following the system is the start, which whoever opened the window has set already.
+        if before.map_or(ThemeChoice::System, |before| before.theme) != settings.theme {
+            theme::apply(settings.theme, Some(window), cx);
+        }
+        self.map.update(cx, |map, cx| {
+            map.show_long_refs(settings.show_long_service_refs, cx);
+            map.set_signals_on_right(settings.signals_on_right, cx);
+        });
+        menus::set(&settings, cx);
+    }
+
+    fn shortcut_state(&self, cx: &App) -> ShortcutState {
+        let app = self.app.read(cx);
+        let session = app.session().map(|session| session.read(cx));
+        ShortcutState {
+            session_open: session.is_some(),
+            can_call_on: session
+                .and_then(|session| session.view.as_ref())
+                .is_some_and(|view| view.trains.iter().any(|train| train.calling_on_allowed)),
+            operate_dialog_open: session.is_some_and(|session| session.operate_dialog_open()),
+            documents_locked: app.home_open() || app.saves_open(),
+            shortcuts_open: app.shortcuts_open(),
+        }
+    }
+
+    /// Does what a key, a menu item or a button asked, unless it is not to be had just now.
+    pub fn run(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+        if !command.is_live(&self.shortcut_state(cx)) {
+            return;
+        }
+        match command {
+            Command::Key(id) => self.run_key(id, window, cx),
+            Command::Toggle(toggle) => self.app.update(cx, |app, cx| {
+                app.change_settings(|settings| settings.flip(toggle), cx);
+            }),
+            Command::Theme(choice) => self.app.update(cx, |app, cx| {
+                app.change_settings(|settings| settings.theme = choice, cx);
+            }),
+            Command::Scenario(at) => {
+                if let Some(scenario) = SCENARIOS.get(at) {
+                    let source = Source::Scenario {
+                        scenario,
+                        timetable: scenario.default_timetable,
+                    };
+                    self.open(source, window, cx);
+                }
+            }
+            Command::Restart => self.act(cx, |session| session.restart()),
+            Command::SaveLog => self.act(cx, |session| {
+                session.save_performance_log(FileTime::now());
+            }),
+            Command::Summary => self.act(cx, |session| session.toggle_summary()),
+            Command::Pan(pan) => self.pan(pan, PAN_KEY_STEP, cx),
+            Command::CloseWindow => window.remove_window(),
+            Command::Minimize => window.minimize_window(),
+            Command::ZoomWindow => window.zoom_window(),
+        }
+    }
+
+    fn run_key(&mut self, id: ShortcutId, window: &mut Window, cx: &mut Context<Self>) {
+        match id {
+            ShortcutId::ToggleTrackInfo
+            | ShortcutId::ToggleTrainInfo
+            | ShortcutId::ToggleTrainTimetable => {
+                // why: bound as the switches, which is how they come here.
+                if let Some(toggle) = crate::settings::Toggle::ALL
+                    .into_iter()
+                    .find(|&toggle| Command::Toggle(toggle).shortcut() == Some(id))
+                {
+                    self.run(Command::Toggle(toggle), window, cx);
+                }
+            }
+            ShortcutId::OperateRunPause => self.act(cx, |session| session.run_or_pause()),
+            ShortcutId::OperateSlower => {
+                self.act(cx, |session| session.change_speed(SpeedStep::Slower));
+            }
+            ShortcutId::OperateFaster => {
+                self.act(cx, |session| session.change_speed(SpeedStep::Faster));
+            }
+            ShortcutId::RouteAuto => {
+                self.act(cx, |session| session.choose_route_kind(RouteKind::Auto));
+            }
+            ShortcutId::RouteAutoAll => self.act(cx, |session| session.set_all_auto_routes()),
+            ShortcutId::RoutePreferred => {
+                self.act(cx, |session| {
+                    session.choose_route_kind(RouteKind::Preferred)
+                });
+            }
+            ShortcutId::RouteUnrestricted => {
+                self.act(cx, |session| {
+                    session.choose_route_kind(RouteKind::Unrestricted);
+                });
+            }
+            ShortcutId::RouteCallOn => self.act(cx, |session| session.toggle_call_on()),
+            ShortcutId::RouteCancel => self.act(cx, |session| session.toggle_route_cancel()),
+            ShortcutId::OperateLog => self.act(cx, |session| session.toggle_log()),
+            ShortcutId::OperateActionsDue => {
+                self.act(cx, |session| session.toggle_actions_due());
+            }
+            ShortcutId::ZoomIn => self.map.update(cx, MapView::zoom_in),
+            ShortcutId::ZoomOut => self.map.update(cx, MapView::zoom_out),
+            ShortcutId::FitToView => self.map.update(cx, MapView::fit_to_view),
+            ShortcutId::GoHome => self.map.update(cx, MapView::go_home),
+            ShortcutId::Save => self.app.update(cx, |app, cx| app.set_saves_open(true, cx)),
+            ShortcutId::Load => self.choose_files(cx),
+            ShortcutId::Help => self.app.update(cx, |app, cx| {
+                app.set_shortcuts_open(!app.shortcuts_open(), cx);
+            }),
+            ShortcutId::Escape => self.escape(window, cx),
+            // why: the map draws no grid, so the key is neither bound nor listed.
+            ShortcutId::ToggleGrid => {}
+        }
+    }
+
+    fn act(
+        &mut self,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut rail_session::session::Session),
+    ) {
+        if let Some(operating) = &self.operating {
+            operating.operation.session.update(cx, |session, cx| {
+                act(session);
+                cx.notify();
+            });
+        }
+    }
+
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = self.app.read(cx);
+        if app.shortcuts_open() {
+            self.close_shortcuts(cx);
+            return;
+        }
+        if app.saves_open() || app.home_open() {
+            let saves = app.saves_open();
+            self.app.update(cx, |app, cx| {
+                if saves {
+                    app.set_saves_open(false, cx);
+                } else {
+                    app.set_home_open(false, cx);
+                }
+            });
+            self.focus.focus(window, cx);
+            return;
+        }
+        let Some(session) = app.session().map(|session| session.read(cx)) else {
+            return;
+        };
+        let action = resolve_escape(&EscapeContext {
+            shortcuts_open: false,
+            operate_dialog_open: session.operate_dialog_open(),
+            train_menu_open: session.train_menu.is_some(),
+            route_start: session.route_start.is_some(),
+            cancel_armed: session.cancel_armed,
+        });
+        match action {
+            EscapeAction::None => {}
+            EscapeAction::CloseTrainMenu => self.act(cx, |session| session.close_train_menu()),
+            EscapeAction::AbandonRoute => self.act(cx, |session| session.abandon_route()),
+            EscapeAction::DisarmRouteCancel => {
+                self.act(cx, |session| session.disarm_route_cancel());
+            }
+        }
+    }
+
+    fn close_shortcuts(&mut self, cx: &mut Context<Self>) {
+        self.app
+            .update(cx, |app, cx| app.set_shortcuts_open(false, cx));
+    }
+
+    /// Moves the map so that more of what lies that way comes into view.
+    fn pan(&mut self, pan: Pan, step: f64, cx: &mut Context<Self>) {
+        let delta = match pan {
+            Pan::Up => vec2(0.0, step),
+            Pan::Down => vec2(0.0, -step),
+            Pan::Left => vec2(step, 0.0),
+            Pan::Right => vec2(-step, 0.0),
+        };
+        self.map.update(cx, |map, cx| {
+            let mut camera = map.camera();
+            camera.pan_by(delta);
+            map.set_camera(camera, cx);
+        });
+    }
+
+    fn zoom_to(&mut self, zoom: f64, cx: &mut Context<Self>) {
+        self.map.update(cx, |map, cx| {
+            let bounds = map.bounds();
+            let centre = vec2(
+                f64::from(f32::from(bounds.size.width)) / 2.0,
+                f64::from(f32::from(bounds.size.height)) / 2.0,
+            );
+            let mut camera = map.camera();
+            camera.zoom_to(zoom, centre);
+            map.set_camera(camera, cx);
+        });
+        self.zoom_shown = self.map.read(cx).camera().zoom();
+        cx.notify();
+    }
+
+    fn show_zoom(&mut self, zoom: f64, window: &mut Window, cx: &mut Context<Self>) {
+        self.zoom_shown = zoom;
+        self.slider
+            .update(cx, |slider, cx| slider.set_value(zoom as f32, window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn show_problem(&mut self, at: Cell, cx: &mut Context<Self>) {
+        self.shown_problem = Some(at);
+        self.map
+            .update(cx, |map, cx| map.show_cell_close_up(at, cx));
+        cx.notify();
+    }
+
+    /// What is wrong or missing, one card to each.
+    fn notices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let app = self.app.read(cx);
+        let problem = app.problem().cloned();
+        let failure = app.session().and_then(|session| {
+            let session = session.read(cx);
+            (session.status == SessionStatus::Error).then(|| session.error.clone())
+        });
+        let nothing_open = app.railway().is_none() && app.timetable().is_none();
+        let need = match self.blocked {
+            _ if app.session().is_some() => None,
+            _ if nothing_open => Some((
+                "Open a railway and a timetable to operate.".to_owned(),
+                "Open\u{2026}",
+            )),
+            Some(blocked @ OperateBlocked::NoRailway) => {
+                Some((blocked.notice(), "Open railway\u{2026}"))
+            }
+            Some(blocked) => Some((blocked.notice(), "Open timetable\u{2026}")),
+            None => None,
+        };
+
+        let mut notices = Vec::new();
+        if let Some(problem) = problem {
+            notices.push(
+                div()
+                    .id("load-problem-text")
+                    .aria_label(problem.clone())
+                    .occlude()
+                    .w_full()
+                    .rounded_lg()
+                    .bg(cx.theme().background)
+                    .child(
+                        Alert::error("load-problem", problem.to_string()).on_close(cx.listener(
+                            |this, _, window, cx| {
+                                this.set_problem(None, cx);
+                                this.focus.focus(window, cx);
+                            },
+                        )),
+                    )
+                    .test_support()
+                    .into_any_element(),
+            );
+        }
+        if let Some(failure) = failure {
+            let message = failure.unwrap_or_default();
+            notices.push(
+                div()
+                    .id("session-error")
+                    .aria_label(message.clone())
+                    .occlude()
+                    .w_full()
+                    .rounded_lg()
+                    .bg(cx.theme().background)
+                    .child(
+                        Alert::error("session-error-alert", message)
+                            .title("The simulation stopped"),
+                    )
+                    .test_support()
+                    .into_any_element(),
+            );
+        }
+        if let Some((text, action)) = need {
+            notices.push(
+                div()
+                    .id("needed")
+                    .aria_label(text.clone())
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_3()
+                    .py_1p5()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .shadow_sm()
+                    .text_xs()
+                    .child(div().flex_1().child(text))
+                    .child(
+                        Button::new("open-needed")
+                            .outline()
+                            .xsmall()
+                            .label(action)
+                            .on_click(cx.listener(|this, _, _, cx| this.choose_files(cx))),
+                    )
+                    .test_support()
+                    .into_any_element(),
+            );
+        }
+        notices
     }
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let problem = self.problem.clone().map(|problem| {
-            div()
-                .p_2()
-                .child(
-                    Alert::error("load-problem", problem.to_string()).on_close(cx.listener(
-                        |this, _, window, cx| {
-                            this.problem = None;
-                            this.focus.focus(window, cx);
-                            cx.notify();
-                        },
-                    )),
-                )
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = side_panel::is_narrow(window);
+        let notices = self.notices(cx);
+        let operating = self.operating.as_ref();
+        let column = operating.map(|operating| operating.column.clone());
+        let layer = operating.map(|operating| operating.layer.clone());
+        let dialogs = operating.map(|operating| operating.dialogs.clone());
+        let panel = operating.map(|operating| operating.panel.clone());
+        let panel = panel.map(|panel| {
+            let toggle = cx.listener(|this: &mut Self, _: &ClickEvent, _, cx| {
+                this.panel_hidden = !this.panel_hidden;
+                cx.notify();
+            });
+            side_panel::side_panel(panel.into(), narrow, self.panel_hidden, toggle, cx)
         });
+        let shortcuts = self
+            .app
+            .read(cx)
+            .shortcuts_open()
+            .then(|| shortcuts_dialog::shortcuts_dialog(cx));
+        let map = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_hidden()
+            .child(self.map.clone())
+            .child(
+                div()
+                    .absolute()
+                    .top_16()
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .px_4()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_2()
+                            .w_full()
+                            .max_w(px(448.))
+                            .children(notices)
+                            .children(column),
+                    ),
+            )
+            .children(layer.map(|layer| div().absolute().inset_0().child(layer)))
+            .child(toolbar::open_bar(cx))
+            .child(toolbar::pan_pad(cx))
+            .child(toolbar::zoom_bar(self, cx));
+        let status = status_bar::status_bar(self, self.shown_problem, self.focus.clone(), cx);
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .key_context(CONTEXT)
+            .key_context(commands::CONTEXT)
             .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &OpenFile, window, cx| this.choose_file(window, cx)))
-            .on_action(cx.listener(|this, _: &FitToView, _, cx| {
-                this.on_map(cx, MapView::fit_to_view);
-            }))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.on_map(cx, MapView::zoom_in)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.on_map(cx, MapView::zoom_out)))
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|this, run: &Run, window, cx| this.run(run.0, window, cx)))
             .child(
                 div()
+                    .relative()
                     .flex()
-                    .justify_end()
-                    .gap_2()
-                    .p_2()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .child(
-                        Button::new("open")
-                            .label("Open\u{2026}")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.choose_file(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("fit")
-                            .label("Fit to view")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.on_map(cx, MapView::fit_to_view);
-                            })),
-                    ),
+                    .flex_1()
+                    .min_h_0()
+                    .child(map)
+                    .children(panel),
             )
-            .children(problem)
-            .child(div().flex_1().min_h_0().child(self.map.clone()))
+            .child(status)
+            .child(self.welcome.clone())
+            .children(dialogs)
+            .children(shortcuts)
     }
 }

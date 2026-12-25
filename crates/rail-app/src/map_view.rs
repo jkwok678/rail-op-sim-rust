@@ -1,18 +1,27 @@
 //! The map: one canvas that paints a scene, and the gestures that move it.
 
+mod operate;
+mod overlay;
+mod pointer;
+
 use std::sync::Arc;
 
 use gpui_kit::{component::ActiveTheme as _, prelude::*, *};
 use image::{Frame, RgbaImage};
+use rail_core::timetable::Cell;
 use smallvec::smallvec;
 
 use crate::{
-    art::{ArtId, ArtLibrary, Palette, Rgb},
+    art::{ArtId, ArtLibrary, Palette, Rgb, signal_track_lie},
     cache::Cache,
     camera::{CELL_SIZE, Camera, DeviceRect, Scroll, Vec2, WorldRect, ZOOM_STEP, vec2},
     fonts, headcode,
-    scene::MapScene,
+    scene::{MapScene, SceneCell},
 };
+use operate::Operate;
+use overlay::Lettering;
+use pointer::Press;
+pub use pointer::{Hover, MapEvent};
 
 /// why: room for several zooms of every art file in use, and no more.
 pub const CACHE_BUDGET: usize = 32 * 1024 * 1024;
@@ -24,8 +33,20 @@ const POINT_TO_PIXEL: f64 = 2.0;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
-    Art { art: ArtId, width: i32, height: i32 },
-    Headcode { svg: String },
+    Art {
+        art: ArtId,
+        width: i32,
+        height: i32,
+    },
+    Headcode {
+        svg: String,
+    },
+    Letters {
+        lettering: Lettering,
+        text: String,
+        turn: i32,
+        scale: u64,
+    },
 }
 
 /// What the last frame painted, for tests and measurements.
@@ -36,6 +57,8 @@ pub struct Painted {
     /// The lines of text the labels came to, without empty ones.
     pub label_lines: usize,
     pub headcodes: usize,
+    pub trains: usize,
+    pub long_refs: usize,
     pub cache_bytes: usize,
 }
 
@@ -54,7 +77,14 @@ pub struct MapView {
     /// Where the canvas was last painted, in window points.
     bounds: Bounds<Pixels>,
     framing: Option<Framing>,
-    drag: Option<Point<Pixels>>,
+    press: Option<Press>,
+    /// Where the pointer is, while it is over the map.
+    pointer: Option<Point<Pixels>>,
+    hover: Option<Hover>,
+    /// A cell to bring to the middle once the map has been laid out.
+    centre_next: Option<Cell>,
+    operate: Operate,
+    signals_on_right: bool,
     cache: Cache<Key, Arc<RenderImage>>,
     palette: Option<Palette>,
     painted: Painted,
@@ -69,7 +99,12 @@ impl MapView {
             bounds: Bounds::default(),
             // why: the viewport's size is only known once the canvas is laid out.
             framing: Some(Framing::Home),
-            drag: None,
+            press: None,
+            pointer: None,
+            hover: None,
+            centre_next: None,
+            operate: Operate::default(),
+            signals_on_right: false,
             cache: Cache::new(CACHE_BUDGET),
             palette: None,
             painted: Painted::default(),
@@ -95,6 +130,11 @@ impl MapView {
     pub fn set_scene(&mut self, scene: Arc<MapScene>, cx: &mut Context<Self>) {
         self.scene = scene;
         self.framing = Some(Framing::Home);
+        // why: the art is placed by where its cell comes in the scene.
+        self.operate.swaps.clear();
+        self.operate.crossings.clear();
+        self.swap_art();
+        self.swap_crossings();
         cx.notify();
     }
 
@@ -105,6 +145,12 @@ impl MapView {
 
     pub fn fit_to_view(&mut self, cx: &mut Context<Self>) {
         self.framing = Some(Framing::Whole);
+        cx.notify();
+    }
+
+    /// The railway's home view, or without one the whole railway.
+    pub fn go_home(&mut self, cx: &mut Context<Self>) {
+        self.framing = Some(Framing::Home);
         cx.notify();
     }
 
@@ -148,32 +194,6 @@ impl MapView {
         vec2(f64::from(f32::from(local.x)), f64::from(f32::from(local.y)))
     }
 
-    fn start_drag(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.drag = Some(event.position);
-        cx.notify();
-    }
-
-    fn drag_to(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let Some(last) = self.drag else {
-            return;
-        };
-        // why: a button let go outside the window sends no release here.
-        if event.pressed_button.is_none() {
-            self.end_drag(cx);
-            return;
-        }
-        self.drag = Some(event.position);
-        let delta = event.position - last;
-        let delta = vec2(f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
-        self.change(|camera, _| camera.pan_by(delta), cx);
-    }
-
-    fn end_drag(&mut self, cx: &mut Context<Self>) {
-        if self.drag.take().is_some() {
-            cx.notify();
-        }
-    }
-
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let scroll = match event.delta {
             ScrollDelta::Lines(lines) => Scroll::Lines(f64::from(lines.y)),
@@ -191,6 +211,8 @@ impl MapView {
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.bounds = bounds;
+        let size = self.viewport();
+        let viewport_middle = vec2(size.x / 2.0, size.y / 2.0);
         if let Some(framing) = self.framing.take() {
             let viewport = self.viewport();
             match self.scene.home.filter(|_| framing == Framing::Home) {
@@ -206,6 +228,16 @@ impl MapView {
                 None => self.camera.fit(self.scene.bounds(), viewport),
             }
         }
+        if let Some(cell) = self.centre_next.take() {
+            let at = self
+                .camera
+                .grid_to_screen(f64::from(cell.gx), f64::from(cell.gy));
+            self.camera
+                .pan_by(vec2(viewport_middle.x - at.x, viewport_middle.y - at.y));
+        }
+        // why: a zoom can change what a forgotten crossing shows.
+        self.swap_crossings();
+        self.tick(cx.background_executor().now());
 
         let theme = cx.theme();
         let palette = Palette {
@@ -221,11 +253,14 @@ impl MapView {
 
         self.cache.begin_frame();
         let mask = ContentMask { bounds };
-        let (cells, label_lines, headcodes) = window.with_content_mask(Some(mask), |window| {
-            let cells = self.paint_cells(palette, window);
-            let label_lines = self.paint_labels(window, cx);
-            (cells, label_lines, self.paint_headcodes(window, cx))
-        });
+        let (cells, label_lines, headcodes, (trains, long_refs)) =
+            window.with_content_mask(Some(mask), |window| {
+                let cells = self.paint_cells(palette, window);
+                let label_lines = self.paint_labels(window, cx);
+                let headcodes = self.paint_headcodes(window, cx);
+                let trains = self.paint_operate(window, cx);
+                (cells, label_lines, headcodes, trains)
+            });
         for image in self.cache.trim() {
             // why: the only failure is an image that was never uploaded, which needs no dropping.
             let _ = window.drop_image(image);
@@ -235,8 +270,16 @@ impl MapView {
             cells,
             label_lines,
             headcodes,
+            trains,
+            long_refs,
             cache_bytes: self.cache.bytes(),
         };
+        // why: frames are asked for only while a train can be seen to move.
+        if self.trains_moving() {
+            window.request_animation_frame();
+        } else {
+            self.await_arrival(cx);
+        }
     }
 
     fn origin(&self) -> Vec2 {
@@ -246,33 +289,70 @@ impl MapView {
         )
     }
 
+    /// The art of the scene's cell at `at`: its own unless something is drawn
+    /// in its place, which comes second, bottom first.
+    fn arts_of(&self, at: usize, cell: &SceneCell) -> (Option<ArtId>, Arc<[ArtId]>) {
+        if let Some(stack) = self.operate.swaps.get(&at) {
+            return (None, stack.clone());
+        }
+        let own = match self.operate.crossings.get(&at) {
+            Some(&crossing) => crossing,
+            None => Some(cell.art),
+        };
+        (own, Arc::default())
+    }
+
+    /// The files painted on a cell, bottom first.
+    pub fn art_at(&self, x: i32, y: i32) -> Vec<&'static str> {
+        self.scene
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| (cell.x, cell.y) == (x, y))
+            .flat_map(|(at, cell)| {
+                let (own, over) = self.arts_of(at, cell);
+                let mut arts = Vec::from_iter(own);
+                arts.extend_from_slice(&over);
+                arts
+            })
+            .filter_map(|art| self.art.name(art))
+            .collect()
+    }
+
     fn paint_cells(&mut self, palette: Palette, window: &mut Window) -> usize {
         let scale = f64::from(window.scale_factor());
         let origin = self.origin();
         let visible = self.camera.visible_cells(self.viewport());
         let mut painted = 0;
-        for cell in &self.scene.cells {
+        // why: held apart so that the cache can be filled while the cells are walked.
+        let scene = self.scene.clone();
+        for (at, cell) in scene.cells.iter().enumerate() {
             if !visible.contains(cell.x, cell.y) {
                 continue;
             }
             let rect = self.camera.cell_rect(cell.x, cell.y, origin, scale);
-            let key = Key::Art {
-                art: cell.art,
-                width: rect.width,
-                height: rect.height,
-            };
-            let image = match self.cache.get(&key) {
-                Some(image) => image,
-                None => {
-                    let Some(image) = bake(&self.art, cell.art, rect, palette) else {
-                        continue;
-                    };
-                    let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
-                    self.cache.insert(key, image.clone(), bytes);
-                    image
-                }
-            };
-            paint_at(image, rect, window);
+            let (own, over) = self.arts_of(at, cell);
+            for art in own.into_iter().chain(over.iter().copied()) {
+                let key = Key::Art {
+                    art,
+                    width: rect.width,
+                    height: rect.height,
+                };
+                let image = match self.cache.get(&key) {
+                    Some(image) => image,
+                    None => {
+                        let Some(image) =
+                            bake(&self.art, art, rect, palette, self.signals_on_right)
+                        else {
+                            continue;
+                        };
+                        let bytes = image.as_bytes(0).map_or(0, <[u8]>::len);
+                        self.cache.insert(key, image.clone(), bytes);
+                        image
+                    }
+                };
+                paint_at(image, rect, window);
+            }
             painted += 1;
         }
         painted
@@ -432,10 +512,19 @@ fn bake(
     id: ArtId,
     rect: DeviceRect,
     palette: Palette,
+    signals_on_right: bool,
 ) -> Option<Arc<RenderImage>> {
     let width = u32::try_from(rect.width).ok()?;
     let height = u32::try_from(rect.height).ok()?;
-    let pixels = art.sprite(id)?.bake(width, height, palette);
+    let sprite = art.sprite(id)?;
+    let lie = art
+        .name(id)
+        .filter(|_| signals_on_right)
+        .and_then(signal_track_lie);
+    let pixels = match lie {
+        Some(lie) => sprite.flipped(lie).bake(width, height, palette),
+        None => sprite.bake(width, height, palette),
+    };
     let buffer = RgbaImage::from_raw(width, height, pixels)?;
     Some(Arc::new(RenderImage::new(smallvec![Frame::new(buffer)])))
 }
@@ -455,7 +544,7 @@ fn paint_at(image: Arc<RenderImage>, rect: DeviceRect, window: &mut Window) {
 impl Render for MapView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity();
-        let dragging = self.drag.is_some();
+        let dragging = self.press.is_some_and(|press| press.panning);
         let map = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
@@ -468,9 +557,9 @@ impl Render for MapView {
                     }
                 });
                 let released = view.clone();
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Bubble {
-                        released.update(cx, |this, cx| this.end_drag(cx));
+                        released.update(cx, |this, cx| this.release(event, cx));
                     }
                 });
             },
@@ -483,8 +572,11 @@ impl Render for MapView {
             .overflow_hidden()
             .bg(cx.theme().background)
             .when(dragging, |this| this.cursor_grabbing())
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::start_drag))
-            .on_mouse_down(MouseButton::Middle, cx.listener(Self::start_drag))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::press))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::press))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::press))
+            .on_mouse_move(cx.listener(Self::point_at))
+            .on_hover(cx.listener(Self::pointer_left))
             .on_scroll(cx.listener(Self::scroll))
             .on_pinch(cx.listener(Self::pinch))
             .child(map)
