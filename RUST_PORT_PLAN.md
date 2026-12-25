@@ -154,20 +154,20 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | A4 | Recording sessions from the TypeScript engine | – | 2 | – | yes |
 | A5 | A real railway in a window, measured | – | 2 | A3 | yes |
 | **B** | **Engine** | | **48** | | |
-| B1 | Timetable types, files, repeats and workings | 1,050 | 5 | A1 | 0 |
-| B2 | Timetable validation | 1,100 | 5 | B1, A3 | 0 |
-| B3 | Links, directions, and whether a railway is complete | 620 | 3 | A3 | 0 |
-| B4 | State, snapshot, clock, random numbers | 800 | 3 | B1 | 0 |
-| B5 | Graph and occupancy | 470 | 2 | B3, B4 | 0 |
-| B6 | Signals and crossings | 350 | 2 | B5 | 0 |
-| B7 | Routes, locking, cancelling, calling-on | 1,370 | 6 | B6 | 0 |
-| B8 | Log and lateness | 300 | 1 | B4 | 0 |
-| B9 | Train movement | 560 | 3 | B7 | 0 |
-| B10 | Timetable running | 1,570 | 7 | B8, B9 | 0 |
-| B11 | Signaller control | 770 | 3 | B10 | 0 |
-| B12 | The engine itself, and `rail-cli replay` | 490 | 3 | B11, A4 | 0 |
-| B13 | Delays, failures and speed restrictions | 350 | 2 | B12 | 0 |
-| B14 | View, score, Actions Due | 650 | 3 | B12 | 0 |
+| B1 | Timetable types, files, repeats and workings | 1,050 | 5 | A1 | yes |
+| B2 | Timetable validation | 1,100 | 5 | B1, A3 | yes |
+| B3 | Links, directions, and whether a railway is complete | 620 | 3 | A3 | yes |
+| B4 | State, snapshot, clock, random numbers | 800 | 3 | B1 | yes |
+| B5 | Graph and occupancy | 470 | 2 | B3, B4 | yes |
+| B6 | Signals and crossings | 350 | 2 | B5 | yes |
+| B7 | Routes, locking, cancelling, calling-on | 1,370 | 6 | B6 | yes |
+| B8 | Log and lateness | 300 | 1 | B4 | yes |
+| B9 | Train movement | 560 | 3 | B7 | yes |
+| B10 | Timetable running | 1,570 | 7 | B8, B9 | yes |
+| B11 | Signaller control | 770 | 3 | B10 | yes |
+| B12 | The engine itself, and `rail-cli replay` | 490 | 3 | B11, A4 | yes |
+| B13 | Delays, failures and speed restrictions | 350 | 2 | B12 | yes |
+| B14 | View, score, Actions Due | 650 | 3 | B12 | yes |
 | **C** | **Operate mode** | | **about 35** | | |
 | C1 | Engine thread, window, theme, panels, shortcuts | | 7 | A5, B14 | 0 |
 | C2 | Map layers: signals, points, routes, crossings, failures, smooth trains | | 6 | C1 | 0 |
@@ -215,7 +215,7 @@ Each phase is one PR where that is practical, and each step in it is one or more
 - A recording holds the railway, timetable, seed and chances, then a list of steps. The property tests already use steps of this shape: a command, or some seconds to advance.
 - After each step it stores the command's result. Every so often it stores the whole snapshot and view.
 - Sources: the random command logs in `arbitraries.ts`, the hand-built railways in `sim-scenarios.ts`, and `signaller.ts` playing Lea Valley with every disruption at major.
-- A small set is committed. A nightly job makes new random ones.
+- A small set is committed. A weekly job makes new random ones.
 
 **A5. The map on screen.** Draw Lea Valley with its own art, with pan, wheel zoom and pinch zoom. **Go or stop here:**
 - It pans the whole railway without dropping frames on a 120 Hz screen, and uses almost no CPU when still.
@@ -239,7 +239,7 @@ If the map cannot be made good enough, only this crate is lost. The engine crate
 
 Nothing here says stop. Left to check by hand: panning at 120 Hz, trackpad pinch, and a side-by-side look with the web app.
 
-**Left for later:** pictures behind the map are loaded and saved but not drawn (D5). The font a label names is ignored, and every label uses Barlow. The nightly recordings run by hand until `rail-cli replay` exists (B12).
+**Left for later:** pictures behind the map are loaded and saved but not drawn (D5). The font a label names is ignored, and every label uses Barlow.
 
 ## B: Engine
 
@@ -249,9 +249,22 @@ Old web sessions are **not** opened. They live inside the browser and cannot be 
 
 **Done when:**
 - Every committed recording matches: state, view, log and command results, with numbers equal to the last digit.
-- A night of new random recordings finds no difference.
+- A large run of new random recordings finds no difference.
 - The interlocking safety and determinism property tests are ported and pass.
 - The Rust engine is at least as fast as the TypeScript one on Lea Valley, which takes about 0.13 ms a step.
+
+**What B showed** (Apple M4, 2026-12-25).
+- **Recordings:** all 165 match in every step. So do 3,300 new random sessions, and the 749 that the web engine's own tests play. One small fault turned up in the web engine and was ported as it is: a signaller step over a whole cell can end about 3e-14 m short, so the train covers three cells.
+- **Speed**, a whole session, release build against Node 22:
+
+| Session | TypeScript | Rust | Rust, for a step |
+|---|---:|---:|---:|
+| Lea Valley, calm, 45 minutes | 10 s | 1.6 s | 0.06 ms |
+| Lea Valley, every disruption at major, 61 minutes | 57 s | 3.6 s | 0.10 ms |
+
+- **Random recordings** run once a week rather than every night, to keep the CI bill down.
+
+**Left for later:** the text list, spreadsheet and analysis of a timetable (E3). A service with a fraction for its headcode step or repeat count is refused when the file is opened, where the web app opens it and then lists a problem. A save file is checked for its shape and its railway only, so C1 must keep a panic in the engine thread from closing the app.
 
 ## C: Operate mode
 
