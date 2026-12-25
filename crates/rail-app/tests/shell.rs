@@ -29,6 +29,7 @@ use rail_session::{
     documents::{OperateBlocked, SCENARIOS},
     engine_thread::EngineLink,
     messages::{FromEngine, ToEngine},
+    saves::AppMode,
     session::{Session, SessionStatus},
     shortcuts::ShortcutId,
 };
@@ -330,7 +331,10 @@ fn a_railway_or_a_timetable_alone_says_what_is_needed(cx: &mut TestAppContext) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/llandudno-junction");
     let timetable = folder.join("timetables/fri-0700-1100.yaml");
     open(&shell, Source::File(timetable.clone()), cx);
-    assert_eq!(said("needed", cx), OperateBlocked::NoRailway.notice());
+    assert_eq!(
+        said("needed", cx),
+        OperateBlocked::NoRailway.notice(AppMode::Operate)
+    );
 
     open(&shell, Source::File(folder.join("railway.yaml")), cx);
     assert!(session(&shell, cx).is_none(), "a railway alone is edited");
@@ -342,11 +346,14 @@ fn a_railway_or_a_timetable_alone_says_what_is_needed(cx: &mut TestAppContext) {
     open(&other, Source::File(folder.join("railway.yaml")), cx);
     assert!(!has("needed", cx));
     click("mode-operate", cx);
-    assert_eq!(said("needed", cx), OperateBlocked::NoTimetable.notice());
-    cx.update(|window, cx| window.click("open-needed", cx));
-    cx.run_until_parked();
-    cx.simulate_path_prompt_response(|_| Some(vec![timetable]));
-    frame(cx);
+    assert_eq!(
+        said("needed", cx),
+        OperateBlocked::NoTimetable.notice(AppMode::Operate)
+    );
+    click("open-needed", cx);
+    let at = cx.read(|cx| other.read(cx).app().read(cx).mode());
+    assert_eq!(at, AppMode::Timetable);
+    open(&other, Source::File(timetable), cx);
     // why: the timetable replaces none, and the railway is kept, so nothing is asked.
     assert!(session(&other, cx).is_some());
 }
@@ -467,6 +474,7 @@ fn the_menu_bar_has_the_web_apps_names(cx: &mut TestAppContext) {
             "File",
             "Edit",
             "Tools",
+            "Timetable",
             "Session",
             "Routes",
             "View",

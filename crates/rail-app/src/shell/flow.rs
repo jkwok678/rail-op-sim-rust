@@ -1,28 +1,23 @@
-//! Changing what is open and what is done with it: opening, resuming, a new
-//! railway, the mode, the questions before work is lost, and the railway's file.
+//! Changing what is open and what is done with it: showing what was opened,
+//! resuming, a new railway, the mode and the questions before work is lost.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::sync::Arc;
 
 use gpui_kit::{prelude::*, *};
 use rail_core::{
-    map::RailMap,
-    timetable::{Timetable, create_empty_timetable},
+    map::{RailMap, connectivity::connectivity_report},
+    timetable::{Severity, Timetable, TimetableIssue, create_empty_timetable},
 };
 use rail_editor::Editor;
 use rail_session::{
-    documents::{DocumentFileFormat, OperateBlocked, TimetableFile, check_operate, encode_railway},
+    documents::{DocumentFileFormat, OperateBlocked, check_operate, railway_blocked},
     saves::{AppMode, OpenedSave, session_lost_message},
     session::SessionStatus,
 };
 use rail_sim::snapshot::EngineSnapshot;
 
-use super::{APP_NAME, NEW_RAILWAY_NAME, RailwayDocument, Shell, replace_dialog, started};
-use crate::{
-    railway::{self, OpenError, Source},
-    settings::write_atomic,
+use super::{
+    NEW_RAILWAY_NAME, RailwayDocument, Shell, TimetableDocument, replace_dialog, started, title,
 };
 
 /// Whether opening something first asks about the work it replaces.
@@ -36,21 +31,44 @@ pub(super) enum Ask {
 }
 
 pub(super) struct Railway {
-    map: Arc<RailMap>,
-    document: RailwayDocument,
+    pub(super) map: Arc<RailMap>,
+    pub(super) document: RailwayDocument,
+}
+
+pub(super) struct NewTimetable {
+    pub(super) timetable: Arc<Timetable>,
+    pub(super) document: TimetableDocument,
+}
+
+impl NewTimetable {
+    /// why: an empty document has no encoding of its own, so the user's stays.
+    fn empty(format: DocumentFileFormat) -> Self {
+        Self {
+            timetable: Arc::new(create_empty_timetable(0.0)),
+            document: TimetableDocument { format, path: None },
+        }
+    }
 }
 
 /// What is about to be shown.
 pub(super) struct Opened {
-    ask: Ask,
+    pub(super) ask: Ask,
     /// What is opened had a session that cannot be resumed.
-    session_lost: bool,
-    railway: Option<Railway>,
-    /// `Some(None)` leaves no timetable at all.
-    timetable: Option<Option<TimetableFile>>,
+    pub(super) session_lost: bool,
+    pub(super) railway: Option<Railway>,
+    pub(super) timetable: Option<NewTimetable>,
     /// Where the player is to end up, if it is open to them.
-    mode: AppMode,
-    snapshot: Option<Arc<EngineSnapshot>>,
+    pub(super) mode: AppMode,
+    pub(super) snapshot: Option<Arc<EngineSnapshot>>,
+    /// Read from files the player chose, so what is wrong with the timetable is said.
+    pub(super) from_files: bool,
+}
+
+/// Where it is said that something could not be read.
+#[derive(Clone, Copy)]
+pub(super) enum FailureAt {
+    Window,
+    Timetable,
 }
 
 /// What waits for the player to say yes or no.
@@ -63,7 +81,7 @@ pub(super) enum Question {
     Leave(AppMode),
 }
 
-fn asks(name: &str, operate: bool) -> Ask {
+pub(super) fn asks(name: &str, operate: bool) -> Ask {
     let (verb, confirm) = if operate {
         ("Operate", "Replace and operate")
     } else {
@@ -75,96 +93,34 @@ fn asks(name: &str, operate: bool) -> Ask {
     }
 }
 
-/// Why the railway and timetable cannot be operated.
-fn check(map: &RailMap, timetable: Option<&TimetableFile>) -> Option<OperateBlocked> {
-    match timetable {
-        Some(file) => check_operate(map, &file.timetable).err(),
-        None => check_operate(map, &create_empty_timetable(0.0)).err(),
-    }
-}
-
-pub(super) fn blocked_by(
-    editor: &Editor,
-    timetable: Option<&TimetableFile>,
-) -> Option<OperateBlocked> {
+pub(super) fn blocked_by(editor: &Editor, timetable: &Timetable) -> Option<OperateBlocked> {
     // why: the editor keeps its report, so an unfinished railway costs nothing to refuse.
-    let report = editor.report();
-    if !report.complete {
-        return Some(if report.total == 0 {
-            OperateBlocked::NoRailway
-        } else {
-            OperateBlocked::Unfinished
-        });
-    }
-    check(editor.map(), timetable)
+    railway_blocked(editor.report()).or_else(|| check_operate(editor.map(), timetable).err())
 }
 
-/// A file's format by its name, or else the one the railway had.
-fn format_for(path: &Path, otherwise: DocumentFileFormat) -> DocumentFileFormat {
-    let extension = path.extension().map(|e| e.to_string_lossy().to_lowercase());
-    match extension.as_deref() {
-        Some("json") => DocumentFileFormat::Json,
-        Some("yaml" | "yml") => DocumentFileFormat::Yaml,
-        _ => otherwise,
-    }
-}
-
-fn extension(format: DocumentFileFormat) -> &'static str {
-    match format {
-        DocumentFileFormat::Json => "json",
-        DocumentFileFormat::Yaml => "yaml",
-    }
-}
-
-fn title(name: &str) -> String {
-    format!("{name} \u{2014} {APP_NAME}")
+/// why: a file can be read and still fail the rules. Operate only says "fix the
+/// errors", so this names the first one.
+fn describe_loaded_issues(issues: &[TimetableIssue]) -> Option<String> {
+    let mut errors = issues
+        .iter()
+        .filter(|issue| issue.severity == Severity::Error);
+    let first = errors.next()?;
+    let more = errors.count();
+    let (how_many, and_more) = if more == 0 {
+        ("an error".to_owned(), String::new())
+    } else {
+        (
+            format!("{} errors", more + 1),
+            format!(" (and {more} more)"),
+        )
+    };
+    Some(format!(
+        "Timetable loaded with {how_many}, so Operate is unavailable: {}{and_more}",
+        first.message
+    ))
 }
 
 impl Shell {
-    /// Loads off the main thread and shows what was opened. If it cannot be
-    /// loaded, what is open stays and the reason is shown.
-    pub fn open(&mut self, source: Source, window: &mut Window, cx: &mut Context<Self>) {
-        let app = self.app.read(cx);
-        let held_map = Arc::clone(app.editor().read(cx).map());
-        let held_timetable = app.timetable().cloned();
-        self.load(window, cx, move || {
-            let loaded = railway::load(&source)?;
-            let map = loaded
-                .railway
-                .as_ref()
-                .map_or(&held_map, |railway| &railway.file.map);
-            let timetable = loaded.timetable.as_ref().or(held_timetable.as_ref());
-            let name = loaded.railway.as_ref().map(|railway| &railway.file.name);
-            // why: a railway opened by itself is there to be worked on.
-            let wanted = if loaded.timetable.is_some() {
-                AppMode::Operate
-            } else {
-                AppMode::Railway
-            };
-            let operate = loaded.timetable.is_some()
-                && (name.is_some() || matches!(source, Source::Scenario { .. }))
-                && check(map, timetable).is_none();
-            let name = name
-                .or(loaded.timetable.as_ref().map(|file| &file.name))
-                .map_or("", String::as_str);
-            Ok(Opened {
-                ask: asks(name, operate),
-                session_lost: false,
-                mode: wanted,
-                snapshot: None,
-                timetable: loaded.timetable.map(Some),
-                railway: loaded.railway.map(|railway| Railway {
-                    map: railway.file.map,
-                    document: RailwayDocument {
-                        name: railway.file.name,
-                        format: railway.file.format,
-                        path: railway.path,
-                    },
-                }),
-            })
-        });
-    }
-
     /// Takes up a save, resuming its session if it has one.
     pub(super) fn resume(
         &mut self,
@@ -181,21 +137,11 @@ impl Shell {
             operate,
             stored_session,
         } = save;
-        let mode = match record.mode {
-            AppMode::Operate => AppMode::Operate,
-            AppMode::Railway | AppMode::Timetable => AppMode::Railway,
-        };
-        let timetable = TimetableFile {
-            name: documents.name.clone(),
-            timetable: documents.timetable,
-            format: documents.save_format,
-        };
-        let empty =
-            timetable.timetable.services.is_empty() && timetable.timetable.comments.is_empty();
-        let timetable = (!empty).then_some(timetable);
+        let mode = record.mode;
         let lost = stored_session
             && mode == AppMode::Operate
-            && (operate.is_none() || check(&documents.railway, timetable.as_ref()).is_some());
+            && (operate.is_none()
+                || check_operate(&documents.railway, &documents.timetable).is_err());
         let opened = Opened {
             ask,
             session_lost: restoring && lost,
@@ -207,9 +153,16 @@ impl Shell {
                     path: None,
                 },
             }),
-            timetable: Some(timetable),
+            timetable: Some(NewTimetable {
+                timetable: documents.timetable,
+                document: TimetableDocument {
+                    format: documents.save_format,
+                    path: None,
+                },
+            }),
             mode,
             snapshot: operate,
+            from_files: false,
         };
         self.show(opened, window, cx);
     }
@@ -252,15 +205,77 @@ impl Shell {
                     path: None,
                 },
             }),
-            timetable: Some(None),
+            timetable: Some(NewTimetable::empty(self.app.read(cx).document().format)),
             mode: AppMode::Railway,
             snapshot: None,
+            from_files: false,
         };
         self.show(opened, window, cx);
     }
 
-    /// The work that showing `opened` would lose, and the railway of it to keep a copy of.
-    fn at_stake(&self, opened: &Opened, cx: &App) -> (Vec<(&'static str, String)>, Arc<RailMap>) {
+    /// Starts a timetable from the welcome screen, on the railway at hand.
+    pub(super) fn new_timetable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let offer = self
+            .saver
+            .as_ref()
+            .and_then(|saver| saver.read(cx).boot_offer());
+        let app = self.app.read(cx);
+        let format = app.document().format;
+        // why: a railway on offer to resume is the player's, though it is not open yet.
+        let (railway, blocked) = match offer {
+            Some(offer) => {
+                let map = Arc::clone(&offer.documents.railway);
+                let blocked = railway_blocked(&connectivity_report(&map));
+                let document = RailwayDocument {
+                    name: offer.documents.name.clone(),
+                    format: offer.documents.save_format,
+                    path: None,
+                };
+                (Some(Railway { map, document }), blocked)
+            }
+            None => (None, railway_blocked(app.editor().read(cx).report())),
+        };
+        if let Some(blocked) = blocked {
+            self.set_problem(Some(blocked.to_string().into()), cx);
+            return;
+        }
+        let opened = Opened {
+            ask: Ask::Replace {
+                title: "Clear the timetable?".to_owned(),
+                confirm: "Remove all services",
+            },
+            session_lost: false,
+            timetable: Some(NewTimetable::empty(
+                railway.as_ref().map_or(format, |held| held.document.format),
+            )),
+            railway,
+            mode: AppMode::Timetable,
+            snapshot: None,
+            from_files: false,
+        };
+        self.show(opened, window, cx);
+    }
+
+    pub(super) fn clear_timetable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let app = self.app.read(cx);
+        let opened = Opened {
+            ask: Ask::Replace {
+                title: "Clear the timetable?".to_owned(),
+                confirm: "Remove all services",
+            },
+            session_lost: false,
+            railway: None,
+            timetable: Some(NewTimetable::empty(app.document().format)),
+            mode: app.mode(),
+            snapshot: None,
+            from_files: false,
+        };
+        self.show(opened, window, cx);
+    }
+
+    /// The work that showing `opened` would lose, and the documents it is in,
+    /// for copies of them to be kept.
+    fn at_stake(&self, opened: &Opened, cx: &App) -> replace_dialog::AtStake {
         let offer = self
             .saver
             .as_ref()
@@ -279,15 +294,25 @@ impl Shell {
             || Arc::clone(app.editor().read(cx).map()),
             |offer| Arc::clone(&offer.documents.railway),
         );
-        let timetable: Option<&Timetable> = offer
-            .map(|offer| offer.documents.timetable.as_ref())
-            .or_else(|| app.timetable().map(|file| file.timetable.as_ref()));
+        let timetable = offer.map_or_else(
+            || Arc::clone(app.timetable().read(cx).timetable()),
+            |offer| Arc::clone(&offer.documents.timetable),
+        );
         let lost = replace_dialog::at_stake(
-            opened.railway.is_some().then_some(map.as_ref()),
-            timetable.filter(|_| opened.timetable.is_some()),
+            // why: a railway that stays is not lost.
+            opened
+                .railway
+                .as_ref()
+                .is_some_and(|railway| !Arc::ptr_eq(&railway.map, &map))
+                .then_some(map.as_ref()),
+            opened.timetable.is_some().then_some(timetable.as_ref()),
             time,
         );
-        (lost, map)
+        replace_dialog::AtStake {
+            lost,
+            map,
+            timetable,
+        }
     }
 
     pub(super) fn keep_work(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -318,22 +343,6 @@ impl Shell {
         self.focus.focus(window, cx);
     }
 
-    fn load(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        load: impl FnOnce() -> Result<Opened, OpenError> + Send + 'static,
-    ) {
-        self.loading = cx.spawn_in(window, async move |this, cx| {
-            let loaded = cx.background_spawn(async move { load() }).await;
-            // why: this fails only once the window has gone, when there is nothing to show.
-            let _ = this.update_in(cx, |this, window, cx| match loaded {
-                Ok(opened) => this.show(opened, window, cx),
-                Err(error) => this.set_problem(Some(error.to_string().into()), cx),
-            });
-        });
-    }
-
     /// Shows what was loaded, once the player agrees to what that replaces.
     pub(super) fn show(&mut self, opened: Opened, window: &mut Window, cx: &mut Context<Self>) {
         // why: before the autosave is read there is no telling what would be lost.
@@ -346,13 +355,12 @@ impl Shell {
             return;
         }
         if let Ask::Replace { title, confirm } = &opened.ask {
-            let (lost, map) = self.at_stake(&opened, cx);
-            if !lost.is_empty() {
+            let at_stake = self.at_stake(&opened, cx);
+            if !at_stake.lost.is_empty() {
                 let prompt = replace_dialog::Prompt {
                     title: title.clone(),
                     confirm,
-                    lost,
-                    map,
+                    at_stake,
                     status: None,
                 };
                 self.question = Some(Question::Replace {
@@ -396,16 +404,28 @@ impl Shell {
             self.shown_problem = None;
             self.app.update(cx, |app, _| app.document = document);
         }
+        if let Some(NewTimetable {
+            timetable,
+            document,
+        }) = opened.timetable
+        {
+            self.app
+                .update(cx, |app, _| app.timetable_document = document);
+            self.edit_timetable(cx, |held, map| held.load(timetable, map));
+        }
+        if opened.from_files {
+            self.edit_timetable(cx, |timetable, _| {
+                let problem = describe_loaded_issues(timetable.issues());
+                timetable.set_load_error(problem);
+            });
+        }
         self.app.update(cx, |app, cx| {
-            if let Some(timetable) = opened.timetable {
-                app.timetable = timetable;
-            }
             app.set_problem(lost, cx);
             app.set_home_open(false, cx);
             app.set_saves_open(false, cx);
         });
-        let refused = opened.mode == AppMode::Operate && self.blocked(cx).is_some();
-        self.blocked_notice = refused;
+        let refused = self.refusal(opened.mode, cx).is_some();
+        self.blocked_notice = refused.then_some(opened.mode);
         let mode = if refused {
             AppMode::Railway
         } else {
@@ -416,6 +436,15 @@ impl Shell {
             saver.update(cx, |saver, cx| saver.restored(&restored, cx));
         }
         cx.notify();
+    }
+
+    /// Why `mode` cannot be taken up.
+    pub(super) fn refusal(&mut self, mode: AppMode, cx: &App) -> Option<OperateBlocked> {
+        match mode {
+            AppMode::Railway => None,
+            AppMode::Timetable => railway_blocked(self.app.read(cx).editor().read(cx).report()),
+            AppMode::Operate => self.gate(cx),
+        }
     }
 
     /// Takes up `mode`, which has been found open to the player. Entering
@@ -430,13 +459,28 @@ impl Shell {
         if mode != AppMode::Operate {
             self.end_session(cx);
         }
+        let before = self.app.read(cx).mode();
+        if before != mode {
+            // why: each mode's panel starts shown.
+            self.panel_hidden = false;
+        }
+        if before == AppMode::Timetable && mode != AppMode::Timetable {
+            // why: the map must not wait for a click on behalf of an editor that is gone.
+            self.edit_timetable(cx, |timetable, _| {
+                timetable.cancel_cell_pick();
+                timetable.end_field_edit();
+            });
+        }
         self.edit(cx, |editor| {
             editor.set_editable(mode == AppMode::Railway);
         });
         self.app.update(cx, |app, cx| app.enter_mode(mode, cx));
+        self.timetable_panel_for(mode, window, cx);
+        self.follow_pick(cx);
         if mode == AppMode::Operate && self.operating.is_none() {
             self.start_session(snapshot, window, cx);
         }
+        self.set_menus(cx);
     }
 
     pub(super) fn request_mode(
@@ -446,7 +490,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let app = self.app.read(cx);
-        if self.question.is_some() || app.mode() == mode || mode == AppMode::Timetable {
+        if self.question.is_some() || app.mode() == mode {
             return;
         }
         // why: a session that errored has nothing left worth confirming. Its engine is gone.
@@ -468,145 +512,10 @@ impl Shell {
     }
 
     fn go(&mut self, mode: AppMode, window: &mut Window, cx: &mut Context<Self>) {
-        self.blocked_notice = mode == AppMode::Operate && self.gate(cx).is_some();
-        if !self.blocked_notice {
+        let refused = self.refusal(mode, cx).is_some();
+        self.blocked_notice = refused.then_some(mode);
+        if !refused {
             self.enter(mode, None, window, cx);
-        }
-        cx.notify();
-    }
-
-    /// Writes the railway to its file, asking for one with `choose` or when it has none.
-    pub(super) fn save_railway(
-        &mut self,
-        choose: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let app = self.app.read(cx);
-        if app.mode() != AppMode::Railway {
-            return;
-        }
-        let document = app.document().clone();
-        // why: taken now, so that what is opened while the file is picked is not written instead.
-        let map = Arc::clone(app.editor().read(cx).map());
-        let held = document.path.clone().filter(|_| !choose);
-        self.write_railway(map, &document, held, true, window, cx);
-    }
-
-    /// Keeps a copy of the railway that a question says will be lost.
-    pub(super) fn save_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Question::Replace { prompt, .. }) = &self.question else {
-            return;
-        };
-        let map = Arc::clone(&prompt.map);
-        let mut document = self.app.read(cx).document().clone();
-        document.path = None;
-        self.write_railway(map, &document, None, false, window, cx);
-    }
-
-    /// Writes `map` to `held`, or to a file asked for. With `keep` it becomes the
-    /// railway's file.
-    fn write_railway(
-        &mut self,
-        map: Arc<RailMap>,
-        document: &RailwayDocument,
-        held: Option<PathBuf>,
-        keep: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let format = document.format;
-        let chosen = held.is_none().then(|| {
-            let folder = document
-                .path
-                .as_deref()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-                .or_else(dirs::document_dir)
-                .or_else(dirs::home_dir)
-                .unwrap_or_else(|| PathBuf::from("."));
-            let name = document
-                .path
-                .as_deref()
-                .and_then(Path::file_name)
-                .map_or_else(
-                    || format!("railway.{}", extension(format)),
-                    |name| name.to_string_lossy().into_owned(),
-                );
-            cx.prompt_for_new_path(&folder, Some(&name))
-        });
-        let opened = self.opened;
-        let before = std::mem::replace(&mut self.writing, Task::ready(()));
-        self.writing = cx.spawn_in(window, async move |this, cx| {
-            // why: two writes of one file at once would spoil each other.
-            before.await;
-            let path = match (held, chosen) {
-                (Some(path), _) => Ok(Some(path)),
-                (None, Some(chosen)) => match chosen.await {
-                    Ok(Ok(path)) => Ok(path),
-                    Ok(Err(error)) => Err(error.to_string()),
-                    Err(_) => Ok(None),
-                },
-                (None, None) => Ok(None),
-            };
-            let written = match path {
-                Ok(None) => return,
-                Err(error) => Err(error),
-                Ok(Some(path)) => {
-                    let format = format_for(&path, format);
-                    cx.background_spawn(async move {
-                        let text = encode_railway(&map, format)?;
-                        write_atomic(&path, text.as_bytes()).map_err(|error| error.to_string())?;
-                        Ok::<_, String>((path, format))
-                    })
-                    .await
-                }
-            };
-            // why: this fails only once the window has gone.
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.written(written, keep && opened == this.opened, window, cx);
-            });
-        });
-    }
-
-    fn written(
-        &mut self,
-        written: Result<(PathBuf, DocumentFileFormat), String>,
-        keep: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match written {
-            Ok((path, format)) => {
-                let name = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if let Some(Question::Replace { prompt, .. }) = &mut self.question {
-                    prompt.status = Some(format!(
-                        "Saved {name}. Check you have the file before you continue."
-                    ));
-                }
-                if keep {
-                    window.set_window_title(&title(&name));
-                    self.app.update(cx, |app, cx| {
-                        app.document = RailwayDocument {
-                            name,
-                            format,
-                            path: Some(path),
-                        };
-                        cx.notify();
-                    });
-                }
-                self.set_problem(None, cx);
-            }
-            Err(error) => {
-                let message = format!("Nothing was saved. {error}");
-                if let Some(Question::Replace { prompt, .. }) = &mut self.question {
-                    prompt.status = Some(message.clone());
-                }
-                self.set_problem(Some(message.into()), cx);
-            }
         }
         cx.notify();
     }

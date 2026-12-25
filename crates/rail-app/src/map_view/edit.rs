@@ -163,8 +163,12 @@ impl MapView {
             .is_some_and(|edit| edit.editor.read(cx).editable())
     }
 
-    /// The pointer's shape while the railway can be edited; otherwise the map keeps its own.
+    /// The pointer's shape while the railway can be edited or a cell is picked;
+    /// otherwise the map keeps its own.
     pub fn cursor(&self, cx: &gpui_kit::App) -> Option<CursorStyle> {
+        if self.picking {
+            return Some(CursorStyle::Crosshair);
+        }
         let editor = self.edit.as_ref()?.editor.read(cx);
         if !editor.editable() {
             return None;

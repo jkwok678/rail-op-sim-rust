@@ -16,7 +16,7 @@ use rail_app::{
 };
 use rail_core::{
     map::RailMap,
-    timetable::Cell,
+    timetable::{Cell, Timetable},
     track::{SignalAspect, Subtype, TrackKind},
 };
 use rail_editor::{
@@ -25,8 +25,9 @@ use rail_editor::{
     tools::{section::SectionEdit, select::ElementEdit},
 };
 use rail_session::{
-    documents::SCENARIOS,
+    documents::{SCENARIOS, open_timetable},
     saves::{AUTOSAVE_ID, AppMode},
+    shortcuts::ShortcutId,
 };
 
 fn keys(keys: &str, cx: &mut VisualTestContext) {
@@ -237,4 +238,85 @@ fn an_edited_railway_is_saved_operated_closed_and_resumed(cx: &mut TestAppContex
     assert_eq!(now, time);
     assert!(trains > 0);
     assert_eq!(editor(&shell, cx, |editor| speed(editor.map())), 77.0);
+}
+
+#[gpui_kit::test]
+fn an_edited_timetable_is_saved_operated_closed_and_resumed(cx: &mut TestAppContext) {
+    start(cx);
+    cx.executor().allow_parking();
+    let folder = Folder::new();
+    let mut again = cx.clone();
+    let (shell, cx) = window(&folder.0, None, cx);
+    click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
+    wait_for_view(&shell, cx);
+    click("mode-timetable", cx);
+    if has("replace-confirm", cx) {
+        click("replace-confirm", cx);
+    }
+    assert_eq!(mode(&shell, cx), AppMode::Timetable);
+
+    // Type into the first service, and save the timetable to a file.
+    click("description", cx);
+    cx.simulate_keystrokes("end");
+    cx.simulate_input(" (edited)");
+    cx.update(|window, cx| window.blur(cx));
+    frame(cx);
+    let edited = |timetable: &Timetable| {
+        let first = timetable.services.first().unwrap();
+        first
+            .description
+            .as_ref()
+            .is_some_and(|text| text.ends_with(" (edited)"))
+    };
+    let path = folder.0.join("edited.timetable.yaml");
+    cx.dispatch_action(Run(Command::Key(ShortcutId::Save)));
+    frame(cx);
+    let chosen = path.clone();
+    cx.simulate_new_path_selection(move |_| Some(chosen));
+    wait(cx, |_| {
+        open_timetable(&path).is_ok_and(|file| edited(&file.timetable))
+    });
+
+    // Operate it until a train has come.
+    keys("o", cx);
+    assert_eq!(mode(&shell, cx), AppMode::Operate);
+    wait_for_view(&shell, cx);
+    let running = session(&shell, cx).unwrap();
+    assert!(cx.read(|cx| edited(&running.read(cx).source().timetable)));
+    keys("p", cx);
+    wait(cx, |cx| {
+        cx.read(|cx| {
+            let snapshot = running.read(cx).snapshot.as_ref();
+            snapshot.is_some_and(|snapshot| !snapshot.state.trains.is_empty())
+        })
+    });
+
+    // why: a window saves as it is let go of, so the test must not hold on to it.
+    drop(running);
+    drop(shell);
+    cx.update(|window, _| window.remove_window());
+    wait(cx, |_| {
+        folder.store().read(AUTOSAVE_ID).is_ok_and(|save| {
+            save.operate
+                .is_some_and(|kept| !kept.state.trains.is_empty())
+        })
+    });
+    let stored = folder.store().read(AUTOSAVE_ID).unwrap();
+    assert!(edited(&stored.documents.timetable));
+
+    let (shell, cx) = window(&folder.0, None, &mut again);
+    wait(cx, |cx| {
+        frame(cx);
+        has("resume", cx)
+    });
+    click("resume", cx);
+    wait_for_view(&shell, cx);
+    let resumed = session(&shell, cx).unwrap();
+    assert!(cx.read(|cx| {
+        let session = resumed.read(cx);
+        let view = session.view.as_ref().unwrap();
+        edited(&session.source().timetable)
+            && view.time == stored.operate.as_ref().unwrap().state.time
+            && !view.trains.is_empty()
+    }));
 }

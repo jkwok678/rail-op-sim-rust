@@ -133,6 +133,8 @@ pub struct MapView {
     watches: Vec<Subscription>,
     /// Space is held, so a left drag moves the map.
     space: bool,
+    /// The next click picks a cell.
+    picking: bool,
     /// The camera of the last frame.
     told: Option<Camera>,
 }
@@ -164,7 +166,16 @@ impl MapView {
             window: None,
             watches: Vec::new(),
             space: false,
+            picking: false,
             told: None,
+        }
+    }
+
+    /// Shows that the next click picks a cell.
+    pub fn set_picking(&mut self, picking: bool, cx: &mut Context<Self>) {
+        if self.picking != picking {
+            self.picking = picking;
+            cx.notify();
         }
     }
 

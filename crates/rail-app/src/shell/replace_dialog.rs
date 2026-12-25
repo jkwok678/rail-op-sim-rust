@@ -27,12 +27,23 @@ const LEAVE: &str = "The running session will be lost. The railway and timetable
 pub(super) struct Prompt {
     pub title: String,
     pub confirm: &'static str,
-    /// Each kind of work that would be lost, and how much of it.
-    pub lost: Vec<(&'static str, String)>,
-    /// The railway that would be lost, for a copy of it to be kept.
-    pub map: Arc<RailMap>,
-    /// What came of keeping that copy.
+    pub at_stake: AtStake,
+    /// What came of keeping a copy.
     pub status: Option<String>,
+}
+
+/// The work that would be lost, and the documents it is in.
+pub(super) struct AtStake {
+    /// Each kind of work, and how much of it.
+    pub lost: Vec<(&'static str, String)>,
+    pub map: Arc<RailMap>,
+    pub timetable: Arc<Timetable>,
+}
+
+impl AtStake {
+    pub fn loses(&self, kind: &str) -> bool {
+        self.lost.iter().any(|&(lost, _)| lost == kind)
+    }
 }
 
 fn list_of(counts: &[(usize, &str)]) -> Option<String> {
@@ -119,7 +130,7 @@ fn confirm(label: &'static str, cx: &mut Context<Shell>) -> Button {
 fn replace_card(prompt: &Prompt, cx: &mut Context<Shell>) -> impl IntoElement + use<> {
     let muted = cx.theme().muted_foreground;
     let danger = cx.theme().danger;
-    let lost = prompt.lost.iter().map(|(kind, work)| {
+    let lost = prompt.at_stake.lost.iter().map(|(kind, work)| {
         let text = format!("{kind} \u{2014} {work}");
         div()
             .id(SharedString::from(format!("lost {kind}")))
@@ -127,8 +138,8 @@ fn replace_card(prompt: &Prompt, cx: &mut Context<Shell>) -> impl IntoElement + 
             .child(text)
             .test_support()
     });
-    let loses = |wanted: &str| prompt.lost.iter().any(|&(kind, _)| kind == wanted);
-    let copy = loses("Railway").then(|| {
+    let loses = |kind: &str| prompt.at_stake.loses(kind);
+    let copy = (loses("Railway") || loses("Timetable")).then(|| {
         Button::new("replace-copy")
             .outline()
             .small()

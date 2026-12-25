@@ -59,18 +59,8 @@ impl Layer {
             return Vec::new();
         };
         let map = self.map.read(cx).bounds();
-        let widest = map.size.width;
-        let below = self.pointer + point(px(ACROSS), px(-UP));
-        let place = |side, at, body: Stateful<Div>| {
-            let body = body.max_w(widest).test_support().into_any_element();
-            let kept = Within {
-                at,
-                side,
-                limits: map,
-                child: body,
-            };
-            deferred(kept).with_priority(1).into_any_element()
-        };
+        let below = below(self.pointer);
+        let place = |side, at, body| place(side, at, map, body);
         let mut shown = Vec::new();
         if let Some(info) = &said.track {
             let body = track(info, hover.cell.gx, hover.cell.gy, cx);
@@ -115,7 +105,7 @@ fn strong(text: impl Into<SharedString>) -> Div {
     div().font_weight(FontWeight::MEDIUM).child(text.into())
 }
 
-fn track(info: &TrackInfo, gx: i32, gy: i32, cx: &App) -> Stateful<Div> {
+pub(super) fn track(info: &TrackInfo, gx: i32, gy: i32, cx: &App) -> Stateful<Div> {
     let (title, main) = (track_title(info), info.main_line(gx, gy));
     let secondary = info.secondary_line();
     let mut label = format!("{title}\n{main}");
@@ -206,7 +196,7 @@ fn train(info: &HoveredTrainInfo, cx: &App) -> Stateful<Div> {
 }
 
 #[derive(Clone, Copy)]
-enum Side {
+pub(super) enum Side {
     /// The tooltip's top is at the point.
     Below,
     /// Its bottom is.
@@ -219,6 +209,28 @@ struct Within {
     side: Side,
     limits: Bounds<Pixels>,
     child: AnyElement,
+}
+
+/// A tooltip at `at`, kept inside `map`.
+pub(super) fn place(
+    side: Side,
+    at: Point<Pixels>,
+    map: Bounds<Pixels>,
+    body: Stateful<Div>,
+) -> AnyElement {
+    let child = body.max_w(map.size.width).test_support().into_any_element();
+    let kept = Within {
+        at,
+        side,
+        limits: map,
+        child,
+    };
+    deferred(kept).with_priority(1).into_any_element()
+}
+
+/// Where the tooltips that hang below the pointer start.
+pub(super) fn below(pointer: Point<Pixels>) -> Point<Pixels> {
+    pointer + point(px(ACROSS), px(-UP))
 }
 
 impl Element for Within {

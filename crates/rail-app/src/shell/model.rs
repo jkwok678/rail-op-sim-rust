@@ -5,10 +5,13 @@ use std::{path::PathBuf, rc::Rc, sync::Arc};
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, WeakEntity,
 };
-use rail_core::map::{MapPiece, RailMap};
-use rail_editor::Editor;
+use rail_core::{
+    map::{MapPiece, RailMap},
+    timetable::Timetable,
+};
+use rail_editor::{Editor, timetable::TimetableEditor};
 use rail_session::{
-    documents::{DocumentFileFormat, TimetableFile, piece_from_text, piece_to_text},
+    documents::{DocumentFileFormat, piece_from_text, piece_to_text},
     messages::RequestId,
     saves::{AppMode, OpenedSave},
     session::Session,
@@ -41,6 +44,8 @@ pub enum AppEvent {
     SetMode(AppMode),
     /// Start an empty railway and timetable.
     NewRailway,
+    /// Start an empty timetable on the railway that is open, or on offer to resume.
+    NewTimetable,
     /// Write the railway to its file, asking for one with `choose`.
     SaveRailway {
         choose: bool,
@@ -66,6 +71,28 @@ impl Default for RailwayDocument {
     }
 }
 
+/// What is known of the open timetable that its editor does not hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TimetableDocument {
+    pub format: DocumentFileFormat,
+    /// The file Save writes to.
+    pub path: Option<PathBuf>,
+}
+
+impl Default for TimetableDocument {
+    fn default() -> Self {
+        Self {
+            format: DocumentFileFormat::Yaml,
+            path: None,
+        }
+    }
+}
+
+/// Whether there is nothing in a timetable to lose or to keep.
+pub(crate) fn is_empty_timetable(timetable: &Timetable) -> bool {
+    timetable.services.is_empty() && timetable.comments.is_empty()
+}
+
 /// The railway under the open session, which cannot change while it is operated.
 pub struct Operated {
     pub map: Arc<RailMap>,
@@ -76,9 +103,12 @@ pub struct AppModel {
     pub(super) settings_path: Option<PathBuf>,
     pub(super) session: Option<Entity<Session>>,
     pub(super) operated: Option<Operated>,
-    pub(super) timetable: Option<TimetableFile>,
     pub(super) document: RailwayDocument,
+    pub(super) timetable_document: TimetableDocument,
     editor: Entity<Editor>,
+    timetable: Entity<TimetableEditor>,
+    /// The railway's revision that the timetable was last checked against.
+    checked: u64,
     mode: AppMode,
     home_open: bool,
     saves_open: bool,
@@ -97,14 +127,18 @@ impl EventEmitter<AppEvent> for AppModel {}
 
 impl AppModel {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let editor = cx.new(|_| Editor::default());
+        cx.observe(&editor, Self::check_timetable).detach();
         Self {
             settings: Settings::default(),
             settings_path: None,
             session: None,
             operated: None,
-            timetable: None,
             document: RailwayDocument::default(),
-            editor: cx.new(|_| Editor::default()),
+            timetable_document: TimetableDocument::default(),
+            checked: 0,
+            editor,
+            timetable: cx.new(|_| TimetableEditor::default()),
             mode: AppMode::Railway,
             home_open: false,
             saves_open: false,
@@ -121,6 +155,30 @@ impl AppModel {
     /// The railway being edited, which is the one truth of it.
     pub fn editor(&self) -> &Entity<Editor> {
         &self.editor
+    }
+
+    /// The timetable being edited, which is the one truth of it.
+    pub fn timetable(&self) -> &Entity<TimetableEditor> {
+        &self.timetable
+    }
+
+    pub fn timetable_document(&self) -> &TimetableDocument {
+        &self.timetable_document
+    }
+
+    /// why: the editor also tells of hovering and selecting, which change no problem.
+    fn check_timetable(&mut self, editor: Entity<Editor>, cx: &mut Context<Self>) {
+        let editor = editor.read(cx);
+        let revision = editor.revision();
+        if revision == self.checked {
+            return;
+        }
+        self.checked = revision;
+        let map = Arc::clone(editor.map());
+        self.timetable.update(cx, |timetable, cx| {
+            timetable.revalidate(Some(&map));
+            cx.notify();
+        });
     }
 
     pub fn mode(&self) -> AppMode {
@@ -160,10 +218,6 @@ impl AppModel {
     /// The railway being operated, if a session is open.
     pub fn railway(&self) -> Option<&Operated> {
         self.operated.as_ref()
-    }
-
-    pub fn timetable(&self) -> Option<&TimetableFile> {
-        self.timetable.as_ref()
     }
 
     pub fn home_open(&self) -> bool {
@@ -299,6 +353,10 @@ impl AppModel {
 
     pub fn new_railway(&mut self, cx: &mut Context<Self>) {
         cx.emit(AppEvent::NewRailway);
+    }
+
+    pub fn new_timetable(&mut self, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::NewTimetable);
     }
 
     pub fn save_railway(&mut self, choose: bool, cx: &mut Context<Self>) {

@@ -121,7 +121,10 @@ fn a_new_railway_starts_empty_and_says_why_it_cannot_be_operated(cx: &mut TestAp
 
     keys("o", cx);
     assert_eq!(mode(&shell, cx), AppMode::Railway);
-    assert_eq!(said("needed", cx), OperateBlocked::NoRailway.notice());
+    assert_eq!(
+        said("needed", cx),
+        OperateBlocked::NoRailway.notice(AppMode::Operate)
+    );
     click("dismiss-needed", cx);
     assert!(!has("needed", cx));
     click("mode-operate", cx);

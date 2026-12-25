@@ -14,7 +14,7 @@ use std::{
 
 use futures::{FutureExt as _, channel::oneshot, future::Shared};
 use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Subscription, Task};
-use rail_core::timetable::{Timetable, create_empty_timetable};
+use rail_core::timetable::Timetable;
 use rail_session::{
     autosave::{Autosave, Revisions},
     documents::DocumentFileFormat,
@@ -26,16 +26,25 @@ use rail_session::{
 };
 use rail_sim::snapshot::EngineSnapshot;
 
-use crate::shell::{AppModel, Shell};
+use crate::shell::{AppModel, Shell, is_empty_timetable};
 
 /// What tells one state of the documents from another.
-#[derive(PartialEq)]
 struct Documents {
     /// Of the editor's railway.
     revision: u64,
-    timetable: Option<Arc<Timetable>>,
+    timetable: Arc<Timetable>,
     format: DocumentFileFormat,
     name: String,
+}
+
+impl PartialEq for Documents {
+    fn eq(&self, other: &Self) -> bool {
+        // why: an edit makes a new timetable, so which one it is tells without comparing them.
+        self.revision == other.revision
+            && Arc::ptr_eq(&self.timetable, &other.timetable)
+            && self.format == other.format
+            && self.name == other.name
+    }
 }
 
 /// What the autosave last saw of the app, to tell whether anything has moved.
@@ -92,22 +101,19 @@ fn documents_now(app: &AppModel, cx: &App) -> Documents {
     let document = app.document();
     Documents {
         revision: app.editor().read(cx).revision(),
-        timetable: app.timetable().map(|file| Arc::clone(&file.timetable)),
+        timetable: Arc::clone(app.timetable().read(cx).timetable()),
         format: document.format,
         name: document.name.clone(),
     }
 }
 
-/// The railway and timetable as they stand. A railway with none has an empty one.
+/// The railway and timetable as they stand.
 fn open_documents(app: &AppModel, cx: &App) -> SavedDocuments {
     let document = app.document();
     SavedDocuments {
         name: document.name.clone(),
         railway: Arc::clone(app.editor().read(cx).map()),
-        timetable: app.timetable().map_or_else(
-            || Arc::new(create_empty_timetable(0.0)),
-            |file| Arc::clone(&file.timetable),
-        ),
+        timetable: Arc::clone(app.timetable().read(cx).timetable()),
         save_format: document.format,
     }
 }
@@ -121,16 +127,17 @@ fn holds_nothing(documents: &SavedDocuments) -> bool {
         && map.parapets().next().is_none()
         && map.texts().next().is_none()
         && map.pictures().next().is_none()
-        && documents.timetable.services.is_empty()
-        && documents.timetable.comments.is_empty()
+        && is_empty_timetable(&documents.timetable)
 }
 
-/// why: a session is only good on the railway it was started from.
+/// why: a session is only good on the railway and timetable it was started from.
 fn session_snapshot(app: &AppModel, cx: &App) -> Option<Arc<EngineSnapshot>> {
     let session = app.session()?.read(cx);
-    Arc::ptr_eq(&session.source().map, app.editor().read(cx).map())
-        .then(|| session.snapshot.clone())
-        .flatten()
+    let source = session.source();
+    (Arc::ptr_eq(&source.map, app.editor().read(cx).map())
+        && Arc::ptr_eq(&source.timetable, app.timetable().read(cx).timetable()))
+    .then(|| session.snapshot.clone())
+    .flatten()
 }
 
 fn same_snapshot(a: Option<&Arc<EngineSnapshot>>, b: Option<&Arc<EngineSnapshot>>) -> bool {
@@ -151,9 +158,11 @@ impl Saver {
         cx: &mut Context<Self>,
     ) -> Self {
         let editor = app.read(cx).editor().clone();
+        let timetable = app.read(cx).timetable().clone();
         let subscriptions = vec![
             cx.observe(&app, |this, _, cx| this.note(cx)),
             cx.observe(&editor, |this, _, cx| this.note(cx)),
+            cx.observe(&timetable, |this, _, cx| this.note(cx)),
             // why: the window is closing, and the session is still here to be written.
             cx.observe_release(shell, |this, _, cx| this.close(cx)),
         ];
@@ -206,7 +215,7 @@ impl Saver {
                         let app = this.app.read(cx);
                         // why: what has been done meanwhile is newer than the save.
                         if app.editor().read(cx).revision() == 0
-                            && app.timetable().is_none()
+                            && is_empty_timetable(app.timetable().read(cx).timetable())
                             && !holds_nothing(&save.documents)
                         {
                             this.written_at = save.record.updated_at;
@@ -252,7 +261,7 @@ impl Saver {
         if session.status != SessionStatus::Error {
             return None;
         }
-        let snapshot = session.snapshot.clone()?;
+        let snapshot = session_snapshot(app, cx)?;
         let documents = open_documents(app, cx);
         Some(Arc::new(OpenedSave {
             record: SaveRecord {

@@ -119,7 +119,7 @@ fn asks_for_the_railway_first_then_services_then_no_errors() {
     let (railway, timetable) = tutorial();
     let empty = create_empty_timetable(0.0);
     let said = |map: &RailMap, timetable: &Timetable| {
-        check_operate(map, timetable).map_err(OperateBlocked::notice)
+        check_operate(map, timetable).map_err(|blocked| blocked.notice(AppMode::Operate))
     };
     assert_eq!(
         said(&RailMap::new(), &empty),

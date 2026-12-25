@@ -12,7 +12,7 @@ use gpui_kit::{
     *,
 };
 use rail_core::timetable::{Cell, format_sim_time};
-use rail_editor::tools::Tool;
+use rail_editor::{timetable::unusable_timetable_reason, tools::Tool};
 use rail_session::{
     documents::{ConnectivityTone, DocumentFileFormat, describe_connectivity, problem_cells},
     operate_text::{run_label, speed_label},
@@ -25,7 +25,7 @@ use crate::{
     map_image::{self, ImageKind},
     platform,
     settings::{ThemeChoice, Toggle},
-    shell::Shell,
+    shell::{Shell, TimetableExport},
 };
 
 /// `shown` is the problem last gone to.
@@ -56,10 +56,20 @@ pub fn status_bar(
     let hint = (mode == AppMode::Railway && editor.tool() == Tool::Direction)
         .then_some(editor.direction.hint)
         .flatten();
-    let format = match app.document().format {
+    let writing = mode == AppMode::Timetable;
+    let format = if writing {
+        app.timetable_document().format
+    } else {
+        app.document().format
+    };
+    let format = match format {
         DocumentFileFormat::Json => "JSON",
         DocumentFileFormat::Yaml => "YAML",
     };
+    let timetable = app.timetable().read(cx);
+    let unusable = writing
+        .then(|| unusable_timetable_reason(timetable.timetable(), timetable.issues()))
+        .flatten();
     let clock = app
         .session()
         .and_then(|session| session.read(cx).view.clone())
@@ -131,12 +141,22 @@ pub fn status_bar(
         }));
     let keys = run("shortcuts", Command::Key(ShortcutId::Help), cx).label("Shortcuts");
     let operating = mode == AppMode::Operate;
-    let new_railway = (!operating).then(|| {
-        small("new-railway")
+    let new_document = (!operating).then(|| {
+        let (id, command, label) = if writing {
+            (
+                "clear-timetable",
+                Command::ClearTimetable,
+                "Clear timetable",
+            )
+        } else {
+            ("new-railway", Command::NewRailway, "New railway")
+        };
+        small(id)
             .icon(Lucide::FilePlus)
-            .tooltip("New railway")
-            .on_click(cx.listener(|shell, _, window, cx| {
-                shell.run(Command::NewRailway, window, cx);
+            .tooltip(label)
+            .accessibility_label(label)
+            .on_click(cx.listener(move |shell, _, window, cx| {
+                shell.run(command, window, cx);
             }))
     });
     let save = run("save-file", Command::Key(ShortcutId::Save), cx)
@@ -144,12 +164,53 @@ pub fn status_bar(
         .tooltip(if operating {
             "Save \u{2014} leave operate mode to save the railway or timetable".to_owned()
         } else {
+            let document = if writing { "timetable" } else { "map" };
             format!(
-                "Save map as {format} ({})",
+                "Save {document} as {format} ({})",
                 ShortcutId::Save.shortcut().display(platform::IS_MAC)
             )
         })
         .disabled(operating);
+    let save_as = (!operating).then(|| {
+        let command = if writing {
+            Command::SaveTimetableAs
+        } else {
+            Command::SaveRailwayAs
+        };
+        run("save-as", command, cx)
+            .icon(Lucide::SaveAll)
+            .accessibility_label(command.label())
+    });
+    let exports: Vec<_> = [
+        (
+            "export-text-list",
+            TimetableExport::TextList,
+            Lucide::List,
+            "in time order",
+        ),
+        (
+            "export-spreadsheet",
+            TimetableExport::Spreadsheet,
+            Lucide::Table,
+            "with a column for each train",
+        ),
+    ]
+    .into_iter()
+    .filter(|_| writing)
+    .map(|(id, export, icon, detail)| {
+        let command = Command::Export(export);
+        let label = command.label();
+        run(id, command, cx)
+            .icon(icon)
+            .accessibility_label(label)
+            // why: a disabled button says nothing, and this one has to give its reason.
+            .tooltip(match unusable {
+                Some(reason) => format!("{label}. {reason}."),
+                None => format!("{label}, {detail}."),
+            })
+            .when(unusable.is_some(), |button| button.opacity(0.5))
+    })
+    .collect();
     let imaging = shell.is_imaging();
     let image_focus = focus.clone();
     let save_image = small("save-image")
@@ -250,9 +311,11 @@ pub fn status_bar(
                 .child(home)
                 .child(saves)
                 .child(keys)
-                .children(new_railway)
+                .children(new_document)
                 .child(save)
+                .children(save_as)
                 .child(save_image)
+                .children(exports)
                 .child(menu)
                 .child(switch),
         )
