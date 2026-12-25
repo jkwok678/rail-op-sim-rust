@@ -5761,10 +5761,17 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 name = "rail-app"
 version = "0.1.0"
 dependencies = [
+ "dirs 6.0.0",
+ "futures",
  "gpui-kit",
  "image",
+ "indexmap",
  "rail-core",
+ "rail-session",
+ "rail-sim",
+ "serde_json",
  "smallvec",
+ "thiserror 2.0.24",
  "ttf-parser",
 ]
 
@@ -5800,6 +5807,20 @@ dependencies = [
 [[package]]
 name = "rail-editor"
 version = "0.1.0"
+
+[[package]]
+name = "rail-session"
+version = "0.1.0"
+dependencies = [
+ "dirs 6.0.0",
+ "indexmap",
+ "jiff 1.1.1",
+ "rail-core",
+ "rail-sim",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+]
 
 [[package]]
 name = "rail-sim"

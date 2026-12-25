@@ -45,6 +45,7 @@ There are also about 3,100 test cases. The 1,600 in `shared` are ported with the
   crates/
     rail-core/          track, map, timetable, validation, files, RailOS import and export
     rail-sim/           the engine: commands in, views and log out
+    rail-session/       operate mode without a window: the engine's thread, session state, saves, texts
     rail-editor/        tools, undo, selection, hit testing, map geometry, tutorial rules
     rail-app/           GPUI: windows, panels, painting, saves, sound
     rail-cli/           replays recorded sessions, checks and converts files
@@ -54,7 +55,7 @@ There are also about 3,100 test cases. The 1,600 in `shared` are ported with the
   traces/               the recorded sessions
 ```
 
-`rail-core` ← `rail-sim` ← `rail-editor` ← `rail-app`. Only `rail-app` may depend on `gpui`, and CI checks this. It is the same rule that keeps React and Pixi out of `packages/shared` today, and it lets the first three crates be tested without a window.
+`rail-core` ← `rail-sim` ← `rail-session` and `rail-editor` ← `rail-app`. Only `rail-app` may depend on `gpui`, and CI checks this. It is the same rule that keeps React and Pixi out of `packages/shared` today, and it lets the others be tested without a window.
 
 ### Choices
 
@@ -169,12 +170,12 @@ Each phase is one PR where that is practical, and each step in it is one or more
 | B13 | Delays, failures and speed restrictions | 350 | 2 | B12 | yes |
 | B14 | View, score, Actions Due | 650 | 3 | B12 | yes |
 | **C** | **Operate mode** | | **about 35** | | |
-| C1 | Engine thread, window, theme, panels, shortcuts | | 7 | A5, B14 | 0 |
-| C2 | Map layers: signals, points, routes, crossings, failures, smooth trains | | 6 | C1 | 0 |
-| C3 | Setting routes and clicking the map, tooltips | | 3 | C2 | 0 |
-| C4 | Operate panel, train list, train menu and dialogs | | 8 | C2 | 0 |
-| C5 | Warnings, sound, attention lights, log file, score | | 2 | C4 | 0 |
-| C6 | Saves, autosave, resume, welcome screen | | 9 | C1 | 0 |
+| C1 | Engine thread, window, theme, panels, shortcuts | | 7 | A5, B14 | yes |
+| C2 | Map layers: signals, points, routes, crossings, failures, smooth trains | | 6 | C1 | yes |
+| C3 | Setting routes and clicking the map, tooltips | | 3 | C2 | yes |
+| C4 | Operate panel, train list, train menu and dialogs | | 8 | C2 | yes |
+| C5 | Warnings, sound, attention lights, log file, score | | 2 | C4 | yes |
+| C6 | Saves, autosave, resume, welcome screen | | 9 | C1 | yes |
 | **D** | **Railway builder** | | **about 30** | | |
 | D1 | Undo, and edits to an area of the map | | 5 | A3 | 0 |
 | D2 | Add, delete, select, link and name | | 12 | D1, C1 | 0 |
@@ -264,7 +265,7 @@ Old web sessions are **not** opened. They live inside the browser and cannot be 
 
 - **Random recordings** run once a week rather than every night, to keep the CI bill down.
 
-**Left for later:** the text list, spreadsheet and analysis of a timetable (E3). A service with a fraction for its headcode step or repeat count is refused when the file is opened, where the web app opens it and then lists a problem. A save file is checked for its shape and its railway only, so C1 must keep a panic in the engine thread from closing the app.
+**Left for later:** the text list, spreadsheet and analysis of a timetable (E3). A service with a fraction for its headcode step or repeat count is refused when the file is opened, where the web app opens it and then lists a problem. A save file is checked for its shape and its railway only, which C6 tightened.
 
 ## C: Operate mode
 
@@ -276,6 +277,21 @@ The first version worth giving to someone: open a railway and timetable, and pla
 - Commands, shortcuts and menu items share one list, as `shortcuts.ts` does today. On a Mac they also fill the menu bar.
 
 **Done when** you can play two timetable hours of Llandudno Junction, quit half way, and resume.
+
+**What C showed** (2026-12-25).
+- **Two hours of Llandudno Junction**, played by the scripted signaller, saved half way and resumed, end exactly as when played through. A test keeps this so. Another plays the real window on a real engine thread, closes it and resumes in a new one.
+- **Damaged saves** are refused instead of crashing or hanging the engine: 20,000 damaged sessions are tried in a test. A timetable with more than 20,000 runs is refused too.
+- **Frame times** with trains running, release build, on a busy machine, median / 95th percentile:
+
+| CPU for a frame | Whole railway, panned | 40 px cells |
+|---|---:|---:|
+| Midland Main Line | 2.8 / 3.5 ms | 0.33 / 0.92 ms |
+| Lea Valley | 1.8 / 2.3 ms | 0.34 / 0.64 ms |
+| Llandudno Junction | 0.24 / 0.37 ms | 0.10 / 0.20 ms |
+
+- **Differs from the web app:** a session that fails keeps its last good state and offers it again. Files can be opened while a session runs. The map is dragged to pan it, so there is no pan with Space held down.
+
+**Left for later:** the map's grid (D2), "Saved at" in the status bar, and a regular weight of the log's font, as only the bold one is bundled. Nobody has yet heard the warning sound, tried a trackpad, or used a 120 Hz screen.
 
 ## D and E: The editors
 

@@ -22,6 +22,9 @@ use crate::types::{Departure, Route, RouteKind, SimState};
 pub const RED: i32 = 0;
 const GREEN: i32 = 3;
 
+/// How many aspects there are, red to green.
+const ASPECTS: usize = 4;
+
 /// why: nothing to step up from. A train, a crossing that is not down, or the end of the route lies ahead.
 const BLOCKED: i32 = -1;
 
@@ -221,12 +224,16 @@ pub fn compute_aspects(
         .map(|route| survey_route(graph, state, route, &is_occupied, &mut signals))
         .collect();
     // why: every pass starts from red and only steps up, so this ends. Ground signals make the number of passes depend on the railway.
-    let mut moved = true;
-    while moved {
-        moved = false;
+    // why: a damaged session can have two routes that disagree about a signal for ever. More passes than signals times aspects can only mean that.
+    let most_passes = signals.len().saturating_mul(ASPECTS).saturating_add(1);
+    for _ in 0..most_passes {
+        let mut moved = false;
         for route in &routes {
             let signals = signals.get(route.signals.clone()).unwrap_or_default();
             moved |= step_up(graph, &route.end, signals, &mut aspects);
+        }
+        if !moved {
+            break;
         }
     }
     aspects

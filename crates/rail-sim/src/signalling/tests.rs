@@ -177,3 +177,12 @@ proptest! {
         );
     }
 }
+
+#[test]
+fn stops_when_two_routes_never_agree_about_a_signal() {
+    let mut bench = with_routes("X->->->->-X", &[(2, 4), (4, 6)], Preferred);
+    let mut short = bench.state.routes[0].clone();
+    short.segs.pop();
+    bench.state.routes.push(short);
+    assert_eq!(aspects(&bench, &[2]).len(), 1);
+}

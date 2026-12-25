@@ -11,6 +11,11 @@ pub const MAX_ZOOM: f64 = 1.5;
 pub const ZOOM_FACTOR: f64 = 1.1;
 /// why: keys and buttons add a fixed step, unlike the wheel's scale.
 pub const ZOOM_STEP: f64 = 0.1;
+/// why: RailOS has one zoomed-out view, at a quarter size. Ours is continuous,
+/// so half size is where crossing art stops being easy to read.
+pub const ZOOMED_OUT: f64 = 0.5;
+/// The zoom a cell is shown at when it is looked for from further out.
+pub const DEFAULT_ZOOM: f64 = 1.0;
 pub const FIT_PADDING: f64 = 40.0;
 /// why: the opening view, which an empty map also goes back to as it has nothing to frame.
 pub const FIT_EXTENT: f64 = 320.0;

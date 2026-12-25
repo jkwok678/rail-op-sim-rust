@@ -80,6 +80,33 @@ impl Sprite {
         })
     }
 
+    /// why: mirrors the cell in its track's own line, as RailOS does, so the
+    /// track lands on itself.
+    pub fn flipped(&self, lie: TrackLie) -> Self {
+        let (width, height) = (self.width, self.height);
+        // why: the diagonals swap the axes, which only a square can take.
+        let square = width == height;
+        let mut pixels = Vec::with_capacity(self.pixels.len());
+        for y in 0..height {
+            for x in 0..width {
+                pixels.push(match lie {
+                    TrackLie::Level => self.pixel(x, height - 1 - y),
+                    TrackLie::Upright => self.pixel(width - 1 - x, y),
+                    TrackLie::LeftUpDiagonal if square => self.pixel(y, x),
+                    TrackLie::RightUpDiagonal if square => {
+                        self.pixel(width - 1 - y, height - 1 - x)
+                    }
+                    TrackLie::LeftUpDiagonal | TrackLie::RightUpDiagonal => self.pixel(x, y),
+                });
+            }
+        }
+        Self {
+            width,
+            height,
+            pixels,
+        }
+    }
+
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -254,6 +281,36 @@ fn colour(text: &str) -> Option<Rgb> {
     let value = u32::from_str_radix(hex, 16).ok()?;
     let [_, r, g, b] = value.to_be_bytes();
     Some(Rgb(r, g, b))
+}
+
+/// How the track lies in a signal's cell, which decides how the signal is
+/// flipped to the other side of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackLie {
+    Level,
+    Upright,
+    LeftUpDiagonal,
+    RightUpDiagonal,
+}
+
+/// `None` for any art that is not a signal's, which has no side.
+pub fn signal_track_lie(file: &str) -> Option<TrackLie> {
+    let rest = file
+        .strip_prefix("signal")
+        .or_else(|| file.strip_prefix("shunt"))?;
+    // why: the longer of two that start alike comes first.
+    [
+        ("LeftUp", TrackLie::LeftUpDiagonal),
+        ("LeftDown", TrackLie::RightUpDiagonal),
+        ("RightUp", TrackLie::RightUpDiagonal),
+        ("RightDown", TrackLie::LeftUpDiagonal),
+        ("Left", TrackLie::Level),
+        ("Right", TrackLie::Level),
+        ("Up", TrackLie::Upright),
+        ("Down", TrackLie::Upright),
+    ]
+    .iter()
+    .find_map(|&(direction, lie)| rest.starts_with(direction).then_some(lie))
 }
 
 /// An index into the library, cheap enough to keep one in every cell.

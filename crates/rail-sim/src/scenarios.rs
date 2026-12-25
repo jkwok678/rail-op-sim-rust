@@ -7,6 +7,7 @@ mod harness;
 mod interlocking;
 mod operations;
 mod railways;
+mod resumed_session;
 mod signaller;
 mod view_changes;
 

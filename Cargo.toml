@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # Everything but the app, so a plain `cargo test` never builds GPUI.
-default-members = ["crates/rail-core", "crates/rail-sim", "crates/rail-editor", "crates/rail-cli"]
+default-members = ["crates/rail-core", "crates/rail-sim", "crates/rail-editor", "crates/rail-session", "crates/rail-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 rail-core = { path = "crates/rail-core" }
 rail-sim = { path = "crates/rail-sim" }
+rail-session = { path = "crates/rail-session" }
 
 icu_collator = "2"
 indexmap = { version = "2", features = ["serde"] }

@@ -7,13 +7,15 @@ The plan and progress are in [RUST_PORT_PLAN.md](RUST_PORT_PLAN.md).
 ## Running it
 
 ```sh
-cargo run --release -p rail-app                       # opens Lea Valley
-cargo run --release -p rail-app -- path/to/railway.yaml
+cargo run --release -p rail-app
+cargo run --release -p rail-app -- path/to/railway.yaml path/to/timetable.yaml
 cargo run -p rail-cli -- check path/to/railway.yaml [path/to/timetable.yaml]
 cargo run -p rail-cli -- replay traces/*.json.gz      # plays recorded sessions, and names the first difference
 ```
 
-Drag to pan, scroll or pinch to zoom, F to fit the railway. Xcode is not needed. The engine that runs the trains is done, but the window does not show them yet: that is the next phase.
+Pick a railway on the first screen and press Play. Click a signal and then the next one to set a route, right-click a train for its orders, and press ? for the keys. Drag to pan, scroll or pinch to zoom. The session is saved as you play and offered again at the next start; `--data DIR` keeps the saves somewhere else.
+
+Xcode is not needed. Building railways and editing timetables come in the next phases.
 
 ## Checking it
 

@@ -132,3 +132,85 @@ fn shrinking_loses_no_line() {
         }
     }
 }
+
+/// Which side of the track a pixel is on: 1, -1, or 0 on the centre line.
+fn side(lie: TrackLie, x: u32, y: u32) -> i32 {
+    let (x, y) = (i64::from(x), i64::from(y));
+    let across = match lie {
+        TrackLie::Level => 2 * y - 15,
+        TrackLie::Upright => 2 * x - 15,
+        TrackLie::LeftUpDiagonal => x - y,
+        TrackLie::RightUpDiagonal => x + y - 15,
+    };
+    i32::try_from(across.signum()).unwrap()
+}
+
+fn track_of(lie: TrackLie) -> &'static str {
+    match lie {
+        TrackLie::Level => "straightH.svg",
+        TrackLie::Upright => "straightV.svg",
+        TrackLie::LeftUpDiagonal => "straightLeftUp.svg",
+        TrackLie::RightUpDiagonal => "straightRightUp.svg",
+    }
+}
+
+fn pixels_of(sprite: &Sprite) -> Vec<(u32, u32)> {
+    (0..16)
+        .flat_map(|x| (0..16).map(move |y| (x, y)))
+        .filter(|&(x, y)| sprite.pixel(x, y).is_some())
+        .collect()
+}
+
+#[test]
+fn a_signal_is_flipped_to_the_other_side_of_a_track_that_stays_put() {
+    let art = ArtLibrary::load().unwrap();
+    let sprite = |name: &str| art.sprite(art.id(name).unwrap()).unwrap();
+    let signals: Vec<&str> = ART_FILES
+        .iter()
+        .map(|&(name, _)| name)
+        .filter(|name| name.starts_with("signal") || name.starts_with("shunt"))
+        .collect();
+    // why: 8 directions, each red, yellow, double yellow, green, calling on, failed and three shunt.
+    assert_eq!(signals.len(), 8 * 9);
+    for name in signals {
+        let lie = signal_track_lie(name).unwrap();
+        let before = sprite(name);
+        let after = before.flipped(lie);
+        assert_eq!(before.size(), (16, 16), "{name}");
+        assert_ne!(&after, before, "{name}");
+        assert_eq!(&after.flipped(lie), before, "{name}");
+        let track = pixels_of(sprite(track_of(lie)));
+        // why: the calling-on lights are drawn over the red signal, so they have no track of their own.
+        let rail = (!name.contains("CallingOn")).then_some(Rgb(0, 0, 0));
+        for &(x, y) in &track {
+            assert_eq!(before.pixel(x, y), rail, "{name} {x},{y}");
+            assert_eq!(after.pixel(x, y), rail, "{name} {x},{y}");
+        }
+        let sides = |sprite: &Sprite| -> std::collections::BTreeSet<i32> {
+            pixels_of(sprite)
+                .into_iter()
+                .filter(|at| !track.contains(at))
+                .map(|(x, y)| side(lie, x, y))
+                // why: some diagonals fill the corner of the track, which the plain track leaves out.
+                .filter(|&side| side != 0)
+                .collect()
+        };
+        let was = sides(before);
+        assert_eq!(was.len(), 1, "{name}");
+        assert_eq!(
+            sides(&after),
+            was.iter().map(|side| -side).collect(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn only_signals_have_a_side() {
+    assert_eq!(signal_track_lie("aspectShunt.svg"), None);
+    assert_eq!(signal_track_lie("straightH.svg"), None);
+    assert_eq!(
+        signal_track_lie("shuntLeftDownRed.svg"),
+        Some(TrackLie::RightUpDiagonal)
+    );
+}
