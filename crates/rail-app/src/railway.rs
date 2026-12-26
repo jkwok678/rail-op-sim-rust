@@ -3,8 +3,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use rail_session::documents::{
-    self, Document, DocumentError, DocumentFileFormat, RailwayFile, Scenario, TimetableFile,
-    load_scenario,
+    self, Document, DocumentError, DocumentFileFormat, LEA_VALLEY, RailwayFile, Scenario,
+    TimetableFile, load_scenario,
 };
 
 use crate::railos_import::{
@@ -12,7 +12,6 @@ use crate::railos_import::{
 };
 
 const BUNDLED_NAME: &str = "Lea Valley.railway.yaml";
-const BUNDLED: &str = include_str!("../../../test-data/Lea Valley.railway.yaml");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -93,7 +92,10 @@ pub fn load(source: &Source) -> Result<Loaded, OpenError> {
     };
     let mut loaded = Loaded::default();
     let documents = match source {
-        Source::Bundled => vec![(documents::parse_document(BUNDLED_NAME, BUNDLED)?, None)],
+        Source::Bundled => vec![(
+            documents::parse_document(BUNDLED_NAME, LEA_VALLEY.railway)?,
+            None,
+        )],
         Source::File(path) if is_railos_path(path) => {
             return load_railos_paths(std::slice::from_ref(path));
         }

@@ -25,7 +25,9 @@ pub struct Scenario {
     pub default_timetable: &'static str,
 }
 
-pub const SCENARIOS: &[Scenario] = &[Scenario {
+pub const SCENARIOS: &[Scenario] = &[LLANDUDNO_JUNCTION, LEA_VALLEY];
+
+const LLANDUDNO_JUNCTION: Scenario = Scenario {
     id: "llandudno-junction",
     name: "Llandudno Junction",
     description: "The railway around Llandudno Junction in North Wales: the North Wales Coast line and the Conwy Valley branch.",
@@ -84,7 +86,22 @@ pub const SCENARIOS: &[Scenario] = &[Scenario {
             yaml: include_str!("../../../../scenarios/llandudno-junction/timetables/1800.yaml"),
         },
     ],
-}];
+};
+
+pub const LEA_VALLEY: Scenario = Scenario {
+    id: "lea-valley",
+    name: "Lea Valley",
+    description: "The Lea Valley Lines out of London Liverpool Street, to Chingford, Enfield Town, Cheshunt and Hertford East.",
+    credit: "By Oxalin, for RailOS",
+    railway: include_str!("../../../../test-data/Lea Valley.railway.yaml"),
+    default_timetable: "0424",
+    timetables: &[ScenarioTimetable {
+        id: "0424",
+        label: "From 04:24",
+        services: 564,
+        yaml: include_str!("../../../../test-data/Lea Valley Lines 2022.timetable.yaml"),
+    }],
+};
 
 /// why: kept out of `SCENARIOS`, because it only makes sense with the tutorial's steps beside it.
 pub const TUTORIAL: Scenario = Scenario {

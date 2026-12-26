@@ -23,7 +23,7 @@ mod scenarios;
 
 pub use piece_clipboard::{piece_from_text, piece_to_text};
 pub use scenarios::{
-    PASSING_LOOP, SCENARIOS, Scenario, ScenarioTimetable, TUTORIAL, load_scenario,
+    LEA_VALLEY, PASSING_LOOP, SCENARIOS, Scenario, ScenarioTimetable, TUTORIAL, load_scenario,
 };
 
 /// why: far past the largest railway with its pictures, so only a file that is not one is refused.
