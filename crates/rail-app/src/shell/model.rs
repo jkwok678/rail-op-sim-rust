@@ -3,15 +3,17 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, WeakEntity,
+    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, WeakEntity,
 };
 use rail_core::{
-    map::{MapPiece, RailMap},
+    map::{MapPiece, RailMap, connectivity::connectivity_report},
     timetable::Timetable,
 };
 use rail_editor::{Editor, timetable::TimetableEditor};
 use rail_session::{
-    documents::{DocumentFileFormat, piece_from_text, piece_to_text},
+    documents::{
+        DocumentFileFormat, OperateBlocked, piece_from_text, piece_to_text, railway_blocked,
+    },
     messages::RequestId,
     saves::{AppMode, OpenedSave},
     session::Session,
@@ -47,6 +49,8 @@ pub enum AppEvent {
     NewRailway,
     /// Start an empty timetable on the railway that is open, or on offer to resume.
     NewTimetable,
+    /// Open the railway in these files and start an empty timetable on it.
+    NewTimetableOn(Vec<PathBuf>),
     /// Write the railway to its file, asking for one with `choose`.
     SaveRailway {
         choose: bool,
@@ -360,6 +364,26 @@ impl AppModel {
 
     pub fn new_timetable(&mut self, cx: &mut Context<Self>) {
         cx.emit(AppEvent::NewTimetable);
+    }
+
+    pub fn new_timetable_on(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        cx.emit(AppEvent::NewTimetableOn(paths));
+    }
+
+    /// The track elements of the railway a new timetable would be written for,
+    /// or why it cannot have one.
+    ///
+    /// why: a railway on offer to resume is the player's, though it is not open yet.
+    pub fn railway_at_hand(&self, cx: &App) -> Result<usize, OperateBlocked> {
+        let offered = self.saver().and_then(|saver| {
+            let offer = saver.read(cx).boot_offer()?;
+            Some(connectivity_report(&offer.documents.railway))
+        });
+        let report = match &offered {
+            Some(report) => report,
+            None => self.editor.read(cx).report(),
+        };
+        railway_blocked(report).map_or(Ok(report.total), Err)
     }
 
     pub fn save_railway(&mut self, choose: bool, cx: &mut Context<Self>) {

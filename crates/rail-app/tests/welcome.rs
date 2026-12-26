@@ -100,6 +100,7 @@ fn with_nothing_saved_a_scenario_is_played_from_the_first_screen(cx: &mut TestAp
     assert_eq!(said("welcome", cx), "Rail Ops Sim");
     assert!(!has("resume", cx));
 
+    click("home-operate", cx);
     click(play(), cx);
     assert!(session(&shell, cx).is_some());
     assert!(!has("welcome", cx));
@@ -112,6 +113,21 @@ fn with_nothing_saved_a_scenario_is_played_from_the_first_screen(cx: &mut TestAp
     cx.dispatch_action(Run(Command::Home));
     frame(cx);
     assert!(has("welcome", cx));
+}
+
+#[gpui_kit::test]
+fn every_scenario_can_be_played_from_its_card(cx: &mut TestAppContext) {
+    start(cx);
+    for scenario in SCENARIOS {
+        let folder = Folder::new();
+        let fake = Fake::default();
+        let (shell, cx) = window(&folder.0, Some(&fake), cx);
+        click("home-operate", cx);
+        click(format!("play-{}", scenario.id), cx);
+        assert!(session(&shell, cx).is_some(), "{}", scenario.name);
+        assert!(!has("operate-screen", cx));
+        assert!(!has("load-problem-text", cx));
+    }
 }
 
 #[gpui_kit::test]
@@ -162,6 +178,7 @@ fn something_new_asks_before_it_replaces_the_work_on_offer(cx: &mut TestAppConte
     let fake = Fake::default();
     let (shell, cx) = window(&folder.0, Some(&fake), cx);
 
+    click("home-operate", cx);
     click(play(), cx);
     assert_eq!(said("replace-work", cx), "Operate Llandudno Junction?");
     assert!(said("lost Railway", cx).contains("track element"));
@@ -170,8 +187,12 @@ fn something_new_asks_before_it_replaces_the_work_on_offer(cx: &mut TestAppConte
     keys("escape", cx);
     assert!(!has("replace-work", cx));
     assert!(session(&shell, cx).is_none());
+    // why: turning it down leaves the player at the choice they came from.
+    assert!(has("operate-screen", cx));
+    keys("escape", cx);
     assert!(has("resume", cx));
 
+    click("home-operate", cx);
     click(play(), cx);
     click("replace-confirm", cx);
     assert!(session(&shell, cx).is_some());
@@ -255,6 +276,7 @@ fn the_players_own_files_are_picked_one_at_a_time(cx: &mut TestAppContext) {
         cx.simulate_path_prompt_response(|_| Some(vec![path]));
         frame(cx);
     };
+    click("home-operate", cx);
     pick("upload-railway", files.join("nothing.yaml"), cx);
     assert!(said("welcome-problem", cx).starts_with("nothing.yaml: "));
     pick("upload-railway", files.join("railway.yaml"), cx);
@@ -278,6 +300,7 @@ fn saves_are_made_replaced_renamed_and_deleted(cx: &mut TestAppContext) {
     let folder = Folder::new();
     let fake = Fake::default();
     let (shell, cx) = window(&folder.0, Some(&fake), cx);
+    click("home-operate", cx);
     click(play(), cx);
     keys("secondary-s", cx);
     assert!(has("saves", cx));
@@ -364,6 +387,7 @@ fn a_save_is_opened_after_the_questions_it_raises(cx: &mut TestAppContext) {
     spoil_session(&folder, "one");
     let fake = Fake::default();
     let (shell, cx) = window(&folder.0, Some(&fake), cx);
+    click("home-operate", cx);
     click(play(), cx);
     fake.say(running_view(), cx);
     keys("secondary-s", cx);

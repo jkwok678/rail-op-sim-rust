@@ -353,6 +353,7 @@ fn leaving_a_started_session_asks_first(cx: &mut TestAppContext) {
     let folder = Folder::new();
     let fake = Fake::default();
     let (shell, cx) = window(&folder.0, Some(&fake), cx);
+    click("home-operate", cx);
     click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
     assert_eq!(mode(&shell, cx), AppMode::Operate);
     let elements_before = elements(&shell, cx);

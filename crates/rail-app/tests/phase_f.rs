@@ -48,7 +48,7 @@ fn operate_tutorial_opens_from_welcome_advances_and_ends(cx: &mut TestAppContext
 
     click("home-tutorials", cx);
     assert!(has("tutorials-screen", cx));
-    assert_eq!(said("tutorials-title", cx), "Tutorials");
+    assert_eq!(said("tutorials-screen-title", cx), "Tutorials");
 
     // Start Lesson 1: Run a railway.
     click("tutorial-start-0", cx);

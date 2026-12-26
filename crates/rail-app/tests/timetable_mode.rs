@@ -89,6 +89,7 @@ fn retitle(text: &str, cx: &mut VisualTestContext) {
 
 /// A scenario played, then taken to its timetable.
 fn writing(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    click("home-operate", cx);
     click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
     // why: T is dead while operating, as on the web.
     keys("t", cx);
@@ -513,7 +514,15 @@ fn the_welcome_screen_starts_a_timetable_on_a_finished_railway(cx: &mut TestAppC
     {
         let (shell, cx) = window(&folder.0, Some(&fake), cx);
         click("home-new-timetable", cx);
-        assert_eq!(said("welcome-problem", cx), "Build a railway first");
+        assert_eq!(
+            said("timetable-current-description", cx),
+            "Build a railway first"
+        );
+        click("timetable-current", cx);
+        assert_eq!(mode(&shell, cx), AppMode::Railway);
+        assert!(has("timetable-screen", cx));
+        keys("escape", cx);
+        assert!(has("welcome", cx));
         writing(&shell, cx);
         pass(cx);
     }
@@ -522,8 +531,36 @@ fn the_welcome_screen_starts_a_timetable_on_a_finished_railway(cx: &mut TestAppC
     let (shell, cx) = window(&folder.0, Some(&fake), cx);
     assert_eq!(elements(&shell, cx), 0);
     click("home-new-timetable", cx);
+    assert!(
+        said("timetable-current-description", cx).ends_with(" track elements, ready for services.")
+    );
+    click("timetable-current", cx);
     assert!(has("replace-confirm", cx));
     click("replace-confirm", cx);
+    assert_eq!(mode(&shell, cx), AppMode::Timetable);
+    assert!(elements(&shell, cx) > 0);
+    assert!(timetable(&shell, cx).services.is_empty());
+}
+
+#[gpui_kit::test]
+fn the_welcome_screen_starts_a_timetable_on_a_railway_file(cx: &mut TestAppContext) {
+    start(cx);
+    let folder = Folder::new();
+    let (shell, cx) = window(&folder.0, None, cx);
+    let files = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scenarios/llandudno-junction");
+    click("home-new-timetable", cx);
+    click("timetable-open", cx);
+    let wrong = files.join("timetables/fri-0700-1100.yaml");
+    cx.simulate_path_prompt_response(|_| Some(vec![wrong]));
+    frame(cx);
+    assert!(said("welcome-problem", cx).starts_with("Pick a railway file"));
+
+    click("timetable-open", cx);
+    let railway = files.join("railway.yaml");
+    cx.simulate_path_prompt_response(|_| Some(vec![railway]));
+    frame(cx);
+    assert!(!has("timetable-screen", cx));
     assert_eq!(mode(&shell, cx), AppMode::Timetable);
     assert!(elements(&shell, cx) > 0);
     assert!(timetable(&shell, cx).services.is_empty());

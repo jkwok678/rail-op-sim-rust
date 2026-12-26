@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use gpui_kit::{prelude::*, *};
 use rail_core::{
-    map::{RailMap, connectivity::connectivity_report},
+    map::RailMap,
     timetable::{Severity, Timetable, TimetableIssue, create_empty_timetable},
 };
 use rail_editor::Editor;
@@ -224,30 +224,24 @@ impl Shell {
 
     /// Starts a timetable from the welcome screen, on the railway at hand.
     pub(super) fn new_timetable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let offer = self
-            .saver
-            .as_ref()
-            .and_then(|saver| saver.read(cx).boot_offer());
         let app = self.app.read(cx);
-        let format = app.settings().save_format;
-        // why: a railway on offer to resume is the player's, though it is not open yet.
-        let (railway, blocked) = match offer {
-            Some(offer) => {
-                let map = Arc::clone(&offer.documents.railway);
-                let blocked = railway_blocked(&connectivity_report(&map));
-                let document = RailwayDocument {
-                    name: offer.documents.name.clone(),
-                    format: offer.documents.save_format,
-                    path: None,
-                };
-                (Some(Railway { map, document }), blocked)
-            }
-            None => (None, railway_blocked(app.editor().read(cx).report())),
-        };
-        if let Some(blocked) = blocked {
+        if let Err(blocked) = app.railway_at_hand(cx) {
             self.set_problem(Some(blocked.to_string().into()), cx);
             return;
         }
+        let format = app.settings().save_format;
+        let railway = self
+            .saver
+            .as_ref()
+            .and_then(|saver| saver.read(cx).boot_offer())
+            .map(|offer| Railway {
+                map: Arc::clone(&offer.documents.railway),
+                document: RailwayDocument {
+                    name: offer.documents.name.clone(),
+                    format: offer.documents.save_format,
+                    path: None,
+                },
+            });
         let opened = Opened {
             ask: Ask::Replace {
                 title: "Clear the timetable?".to_owned(),

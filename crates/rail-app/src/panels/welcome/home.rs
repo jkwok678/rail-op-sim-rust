@@ -16,12 +16,13 @@ use gpui_kit::{
 };
 use rail_core::timetable::format_sim_time;
 use rail_session::{
-    documents::{SCENARIOS, Scenario, open_railway, open_timetable},
+    documents::{OperateBlocked, SCENARIOS, Scenario, open_railway, open_timetable},
+    plural::plural,
     saves::{OpenedSave, saved_at},
     tutorials::LessonId,
 };
 
-use super::{Welcome, backdrop, card, line};
+use super::{Step, Welcome, backdrop, card, line};
 use crate::{
     railos_import::{
         convert_railos_files, is_railos_image_path, is_railos_path, read_railos_source_files,
@@ -31,13 +32,19 @@ use crate::{
 };
 
 const TITLE: &str = "Rail Ops Sim";
-const DESCRIPTION: &str = "Pick a ready-made railway, or open your own railway and timetable.";
+const DESCRIPTION: &str = "Build a railway, write its timetable, then run it as the signaller.";
+const TIMETABLE_TITLE: &str = "Build a timetable";
+const TIMETABLE_DESCRIPTION: &str =
+    "A timetable runs on a complete railway: every element named and directed. It starts empty.";
+const OPERATE_TITLE: &str = "Operate a railway";
+const OPERATE_DESCRIPTION: &str =
+    "Pick a ready-made railway, or open your own railway and timetable.";
 const TUTORIALS_TITLE: &str = "Tutorials";
 const TUTORIALS_DESCRIPTION: &str =
     "A few minutes each, best done in order. Every step waits until you have done it.";
 const UPLOAD_DESCRIPTION: &str = "A saved railway and timetable (.json or .yaml), or a RailOS .rly and .ttb. Pick any images a .rly uses along with it.";
 const REPLACES: &str =
-    "Loading something new replaces the work you can resume. You will be asked first.";
+    "Building or loading something new replaces the work you can resume. You will be asked first.";
 
 /// The player's own two files, as far as they have been picked.
 #[derive(Default)]
@@ -65,8 +72,47 @@ fn resume_text(save: &OpenedSave) -> String {
     )
 }
 
+/// Asks for files. `None` when the player picks nothing.
+fn ask_for_files(
+    multiple: bool,
+    cx: &App,
+) -> impl Future<Output = Option<Result<Vec<PathBuf>, String>>> + use<> {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple,
+        prompt: None,
+    });
+    async move {
+        match paths.await {
+            Ok(Ok(Some(paths))) if !paths.is_empty() => Some(Ok(paths)),
+            Ok(Err(error)) => Some(Err(error.to_string())),
+            Ok(Ok(Some(_))) | Ok(Ok(None)) | Err(_) => None,
+        }
+    }
+}
+
+const fn lesson_icon(lesson: LessonId) -> Lucide {
+    match lesson {
+        LessonId::Operate => Lucide::TrainFront,
+        LessonId::Build => Lucide::Route,
+        LessonId::Timetable => Lucide::Clock,
+        LessonId::Pass => Lucide::ArrowLeftRight,
+        LessonId::Control => Lucide::Hand,
+    }
+}
+
+/// What a [`Welcome::choice_card`] shows.
+struct Choice {
+    id: SharedString,
+    icon: Lucide,
+    title: SharedString,
+    description: SharedString,
+    enabled: bool,
+}
+
 impl Welcome {
-    fn clear_problem(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn clear_problem(&mut self, cx: &mut Context<Self>) {
         self.app.update(cx, |app, cx| app.set_problem(None, cx));
     }
 
@@ -92,20 +138,10 @@ impl Welcome {
     /// why: each file is read as soon as it is picked, so a bad one is named before Operate is pressed.
     fn pick(&mut self, kind: Kind, cx: &mut Context<Self>) {
         self.clear_problem(cx);
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            // why: a RailOS .rly railway can be picked together with its background pictures.
-            multiple: matches!(kind, Kind::Railway),
-            prompt: None,
-        });
+        // why: a RailOS .rly railway can be picked together with its background pictures.
+        let picked = ask_for_files(matches!(kind, Kind::Railway), cx);
         self.upload.reading = Some(cx.spawn(async move |this, cx| {
-            let picked = match paths.await {
-                Ok(Ok(Some(paths))) if !paths.is_empty() => Some(Ok(paths)),
-                Ok(Err(error)) => Some(Err(error.to_string())),
-                Ok(Ok(Some(_))) | Ok(Ok(None)) | Err(_) => None,
-            };
-            let Some(picked) = picked else { return };
+            let Some(picked) = picked.await else { return };
             let read = match picked {
                 Ok(mut paths) => {
                     cx.background_spawn(async move {
@@ -184,6 +220,22 @@ impl Welcome {
         }));
     }
 
+    /// Starts a timetable on a railway of the player's own.
+    fn pick_timetable_railway(&mut self, cx: &mut Context<Self>) {
+        self.clear_problem(cx);
+        let picked = ask_for_files(true, cx);
+        self.upload.reading = Some(cx.spawn(async move |this, cx| {
+            let Some(picked) = picked.await else { return };
+            // why: this fails only once the window has gone.
+            let _ = this.update(cx, |this, cx| {
+                this.app.update(cx, |app, cx| match picked {
+                    Ok(paths) => app.new_timetable_on(paths, cx),
+                    Err(error) => app.set_problem(Some(error.into()), cx),
+                });
+            });
+        }));
+    }
+
     fn operate_uploaded(&mut self, cx: &mut Context<Self>) {
         let (Some((railway_paths, _)), Some((timetable, _))) =
             (&self.upload.railway, &self.upload.timetable)
@@ -216,7 +268,12 @@ impl Welcome {
                     .min_w_0()
                     .items_start()
                     .gap_2()
-                    .child(Icon::new(Lucide::RotateCcw).size_5().flex_none())
+                    .child(
+                        Icon::new(Lucide::RotateCcw)
+                            .size_5()
+                            .flex_none()
+                            .text_color(cx.theme().primary),
+                    )
                     .child(
                         div()
                             .flex()
@@ -250,46 +307,66 @@ impl Welcome {
             )
     }
 
-    fn new_card(
+    /// A whole card that is one button.
+    fn choice_card(
         &self,
-        (title, description): (&'static str, &'static str),
-        (id, label, icon): (&'static str, &'static str, Lucide),
-        start: fn(&mut AppModel, &mut Context<AppModel>),
+        choice: Choice,
+        choose: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
-    ) -> Div {
-        let booted = self.booted(cx);
+    ) -> AnyElement {
+        let Choice {
+            id,
+            icon,
+            title,
+            description,
+            enabled,
+        } = choice;
+        let enabled = enabled && self.booted(cx);
+        let theme = cx.theme();
+        let (wash, ring) = (theme.muted, theme.ring);
         div()
+            .id(id.clone())
+            .role(Role::Button)
+            .aria_label(title.clone())
             .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
+            .flex_col()
+            .items_start()
+            .gap_1p5()
+            .min_w_0()
             .p_3()
             .rounded_md()
             .border_1()
-            .border_color(cx.theme().border)
+            .border_color(theme.border)
+            .bg(theme.background)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(description),
-                    ),
+                Icon::new(icon)
+                    .size_5()
+                    .flex_none()
+                    .text_color(theme.primary),
             )
+            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
             .child(
-                Button::new(id)
-                    .outline()
-                    .small()
-                    .icon(icon)
-                    .label(label)
-                    .disabled(!booted)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.clear_problem(cx);
-                        this.app.update(cx, start);
-                    })),
+                line(format!("{id}-description"), description)
+                    .w_full()
+                    .line_height(relative(1.6))
+                    .text_color(theme.muted_foreground)
+                    .test_support(),
             )
+            .map(|card| {
+                if enabled {
+                    card.tab_index(0)
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(wash))
+                        .focus_visible(move |style| style.border_color(ring))
+                        // why: as the kit's buttons, a press must not take the focus.
+                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                        .on_click(cx.listener(move |this, _, _, cx| choose(this, cx)))
+                } else {
+                    card.opacity(0.5)
+                }
+            })
+            .test_support()
+            .into_any_element()
     }
 
     fn scenario_card(&self, at: usize, scenario: &'static Scenario, cx: &mut Context<Self>) -> Div {
@@ -424,102 +501,65 @@ impl Welcome {
             )
     }
 
-    pub(super) fn home_screen(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The box every step is shown in: its heading, its body, and what went wrong.
+    fn screen(
+        &self,
+        id: &'static str,
+        (title, description): (&'static str, &'static str),
+        body: Div,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let booted = self.booted(cx);
-        let offer = self.saver(cx).and_then(|saver| saver.read(cx).offer(cx));
         let problem = self.app.read(cx).problem().cloned();
-        let resume = offer.as_deref().map(|save| self.resume_card(save, cx));
-        let scenarios: Vec<Div> = SCENARIOS
-            .iter()
-            .enumerate()
-            .map(|(at, scenario)| self.scenario_card(at, scenario, cx))
-            .collect();
-        let upload = self.upload_card(cx);
+        let back = (self.step != Step::Home).then(|| {
+            Button::new("welcome-back")
+                .ghost()
+                .xsmall()
+                .icon(Lucide::ArrowLeft)
+                .tooltip("Back")
+                .accessibility_label("Back")
+                .on_click(cx.listener(|this, _, _, cx| this.go(Step::Home, cx)))
+        });
         let header = div()
             .flex()
             .items_start()
             .justify_between()
+            .gap_2()
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap_1()
-                    .child(div().text_base().font_weight(FontWeight::BOLD).child(TITLE))
-                    .child(div().text_color(muted).child(DESCRIPTION)),
+                    .child(
+                        div().flex().items_center().gap_1().children(back).child(
+                            line(format!("{id}-title"), title)
+                                .text_base()
+                                .font_weight(FontWeight::BOLD)
+                                .test_support(),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .line_height(relative(1.6))
+                            .text_color(muted)
+                            .child(description),
+                    ),
             )
             .child(
                 Button::new("home-close")
                     .ghost()
                     .xsmall()
                     .icon(IconName::Close)
+                    .accessibility_label("Close")
                     .disabled(!booted)
                     .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
             );
-        let new_railway = self.new_card(
-            (
-                "Build a railway",
-                "Start with an empty map and lay track, signals and stations.",
-            ),
-            ("home-new", "New railway", Lucide::FilePlus),
-            AppModel::new_railway,
-            cx,
-        );
-        let new_timetable = self.new_card(
-            (
-                "Build a timetable",
-                "Write the services that run on a finished railway.",
-            ),
-            ("home-new-timetable", "New timetable", Lucide::Clock),
-            AppModel::new_timetable,
-            cx,
-        );
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .children(resume)
-            .child(new_railway)
-            .child(new_timetable)
-            .children(scenarios)
-            .child(upload)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Button::new("home-saves")
-                            .outline()
-                            .small()
-                            .icon(Lucide::Archive)
-                            .label("Saves\u{2026}")
-                            .disabled(!booted)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.app.update(cx, |app, cx| app.set_saves_open(true, cx));
-                            })),
-                    )
-                    .child(
-                        Button::new("home-tutorials")
-                            .outline()
-                            .small()
-                            .icon(Lucide::GraduationCap)
-                            .label("Tutorials")
-                            .disabled(!booted)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.tutorials_open = true;
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .children(
-                offer
-                    .is_some()
-                    .then(|| div().text_color(muted).child(REPLACES)),
-            );
         let card = card(672., cx)
-            .id("welcome")
-            .aria_label(TITLE)
+            .id(id)
+            .aria_label(title)
             .child(header)
             .child(div().min_h_0().overflow_y_scrollbar().child(body))
             .children(problem.map(|problem| {
@@ -537,110 +577,182 @@ impl Welcome {
                     .child("Getting the editor ready\u{2026}")
             }))
             .test_support();
-        backdrop("welcome-backdrop", card)
+        backdrop("welcome-backdrop", card).into_any_element()
     }
 
-    pub(super) fn tutorials_screen(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let muted = cx.theme().muted_foreground;
+    pub(super) fn home_screen(&self, cx: &mut Context<Self>) -> AnyElement {
         let booted = self.booted(cx);
-        let header = div()
+        let offer = self.saver(cx).and_then(|saver| saver.read(cx).offer(cx));
+        let resume = offer.as_deref().map(|save| self.resume_card(save, cx));
+        let railway = self.choice_card(
+            Choice {
+                id: "home-new".into(),
+                icon: Lucide::Route,
+                title: "Build a railway".into(),
+                description: "Start with an empty map and lay track, signals and stations.".into(),
+                enabled: true,
+            },
+            |this, cx| {
+                this.clear_problem(cx);
+                this.app.update(cx, AppModel::new_railway);
+            },
+            cx,
+        );
+        let timetable = self.choice_card(
+            Choice {
+                id: "home-new-timetable".into(),
+                icon: Lucide::Clock,
+                title: TIMETABLE_TITLE.into(),
+                description: "Write the services that run on a finished railway.".into(),
+                enabled: true,
+            },
+            |this, cx| {
+                let railway = this.app.read(cx).railway_at_hand(cx);
+                this.go(Step::Timetable(railway), cx);
+            },
+            cx,
+        );
+        let operate = self.choice_card(
+            Choice {
+                id: "home-operate".into(),
+                icon: Lucide::TrainFront,
+                title: OPERATE_TITLE.into(),
+                description:
+                    "Set routes and run trains to time on a ready-made railway or your own.".into(),
+                enabled: true,
+            },
+            |this, cx| this.go(Step::Operate, cx),
+            cx,
+        );
+        let tutorials = Button::new("home-tutorials")
+            .outline()
+            .small()
+            .icon(Lucide::GraduationCap)
+            .label(TUTORIALS_TITLE)
+            .disabled(!booted)
+            .on_click(cx.listener(|this, _, _, cx| this.go(Step::Tutorials, cx)));
+        let saves = Button::new("home-saves")
+            .outline()
+            .small()
+            .icon(Lucide::Archive)
+            .label("Saves\u{2026}")
+            .disabled(!booted)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.app.update(cx, |app, cx| app.set_saves_open(true, cx));
+            }));
+        let replaces = offer.is_some().then(|| {
+            div()
+                .text_color(cx.theme().muted_foreground)
+                .child(REPLACES)
+        });
+        let body = div()
             .flex()
-            .items_start()
-            .justify_between()
-            .gap_2()
+            .flex_col()
+            .gap_4()
+            .children(resume)
             .child(
                 div()
-                    .flex()
-                    .items_start()
+                    .grid()
+                    .grid_cols(3)
                     .gap_2()
-                    .child(
-                        Button::new("tutorials-back")
-                            .ghost()
-                            .xsmall()
-                            .icon(Lucide::ArrowLeft)
-                            .tooltip("Back")
-                            .accessibility_label("Back")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.tutorials_open = false;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .id("tutorials-title")
-                                    .aria_label(TUTORIALS_TITLE)
-                                    .text_base()
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(TUTORIALS_TITLE)
-                                    .test_support(),
-                            )
-                            .child(div().text_color(muted).child(TUTORIALS_DESCRIPTION)),
-                    ),
+                    .child(railway)
+                    .child(timetable)
+                    .child(operate),
             )
-            .child(
-                Button::new("home-close")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Close)
-                    .disabled(!booted)
-                    .on_click(cx.listener(|this, _, _, cx| this.close_home(cx))),
-            );
-        let lessons: Vec<Div> = LessonId::ALL
-            .into_iter()
+            .child(div().flex().gap_2().child(tutorials).child(saves))
+            .children(replaces);
+        self.screen("welcome", (TITLE, DESCRIPTION), body, cx)
+    }
+
+    pub(super) fn timetable_screen(
+        &self,
+        railway: Result<usize, OperateBlocked>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let current = self.choice_card(
+            Choice {
+                id: "timetable-current".into(),
+                icon: Lucide::Route,
+                title: "Use the current railway".into(),
+                description: match railway {
+                    Ok(total) => {
+                        format!("{}, ready for services.", plural(total, "track element")).into()
+                    }
+                    Err(blocked) => blocked.to_string().into(),
+                },
+                enabled: railway.is_ok(),
+            },
+            |this, cx| {
+                this.clear_problem(cx);
+                this.app.update(cx, AppModel::new_timetable);
+            },
+            cx,
+        );
+        let open = self.choice_card(
+            Choice {
+                id: "timetable-open".into(),
+                icon: Lucide::FolderOpen,
+                title: "Open a railway file".into(),
+                description: "A saved railway (.json or .yaml) or a RailOS railway (.rly).".into(),
+                enabled: true,
+            },
+            Self::pick_timetable_railway,
+            cx,
+        );
+        let body = div().grid().grid_cols(2).gap_2().child(current).child(open);
+        self.screen(
+            "timetable-screen",
+            (TIMETABLE_TITLE, TIMETABLE_DESCRIPTION),
+            body,
+            cx,
+        )
+    }
+
+    pub(super) fn operate_screen(&self, cx: &mut Context<Self>) -> AnyElement {
+        let scenarios: Vec<Div> = SCENARIOS
+            .iter()
             .enumerate()
-            .map(|(index, lesson)| {
-                let button_id = SharedString::from(format!("tutorial-start-{index}"));
-                let label = format!("{}. {}", index + 1, lesson.title());
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .p_3()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .flex_1()
-                            .min_w_0()
-                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(label))
-                            .child(div().text_color(muted).child(lesson.description())),
-                    )
-                    .child(
-                        Button::new(button_id)
-                            .primary()
-                            .small()
-                            .label("Start")
-                            .disabled(!booted)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.tutorials_open = false;
-                                this.clear_problem(cx);
-                                this.app
-                                    .update(cx, |app, cx| app.start_tutorial(lesson, cx));
-                            })),
-                    )
-            })
+            .map(|(at, scenario)| self.scenario_card(at, scenario, cx))
             .collect();
-        let card = card(672., cx)
-            .id("tutorials-screen")
-            .aria_label(TUTORIALS_TITLE)
-            .child(header)
-            .child(
-                div()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(div().flex().flex_col().gap_2().children(lessons)),
-            )
-            .test_support();
-        backdrop("welcome-backdrop", card)
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .children(scenarios)
+            .child(self.upload_card(cx));
+        self.screen(
+            "operate-screen",
+            (OPERATE_TITLE, OPERATE_DESCRIPTION),
+            body,
+            cx,
+        )
+    }
+
+    pub(super) fn tutorials_screen(&self, cx: &mut Context<Self>) -> AnyElement {
+        let mut lessons = Vec::new();
+        for (index, lesson) in LessonId::ALL.into_iter().enumerate() {
+            lessons.push(self.choice_card(
+                Choice {
+                    id: format!("tutorial-start-{index}").into(),
+                    icon: lesson_icon(lesson),
+                    title: format!("{}. {}", index + 1, lesson.title()).into(),
+                    description: lesson.description().into(),
+                    enabled: true,
+                },
+                move |this, cx| {
+                    this.clear_problem(cx);
+                    this.app
+                        .update(cx, |app, cx| app.start_tutorial(lesson, cx));
+                },
+                cx,
+            ));
+        }
+        let body = div().grid().grid_cols(2).gap_2().children(lessons);
+        self.screen(
+            "tutorials-screen",
+            (TUTORIALS_TITLE, TUTORIALS_DESCRIPTION),
+            body,
+            cx,
+        )
     }
 }

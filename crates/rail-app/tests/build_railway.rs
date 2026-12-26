@@ -142,6 +142,7 @@ fn an_edited_railway_is_saved_operated_closed_and_resumed(cx: &mut TestAppContex
     let folder = Folder::new();
     let mut again = cx.clone();
     let (shell, cx) = window(&folder.0, None, cx);
+    click("home-operate", cx);
     click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
     wait_for_view(&shell, cx);
 
@@ -247,6 +248,7 @@ fn an_edited_timetable_is_saved_operated_closed_and_resumed(cx: &mut TestAppCont
     let folder = Folder::new();
     let mut again = cx.clone();
     let (shell, cx) = window(&folder.0, None, cx);
+    click("home-operate", cx);
     click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
     wait_for_view(&shell, cx);
     click("mode-timetable", cx);

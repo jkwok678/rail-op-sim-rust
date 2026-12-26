@@ -513,6 +513,7 @@ impl Shell {
             AppEvent::SetMode(mode) => self.request_mode(*mode, window, cx),
             AppEvent::NewRailway => self.new_railway(window, cx),
             AppEvent::NewTimetable => self.new_timetable(window, cx),
+            AppEvent::NewTimetableOn(paths) => self.new_timetable_on(paths.clone(), window, cx),
             AppEvent::SaveRailway { choose } => self.save_railway(*choose, window, cx),
             AppEvent::StartTutorial(lesson) => self.start_tutorial(*lesson, window, cx),
         }

@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use rail_session::documents::SCENARIOS;
+use rail_session::documents::{OperateBlocked, SCENARIOS};
 
 use self::{home::Upload, saves::Saves};
 use crate::{
@@ -20,13 +20,23 @@ use crate::{
     shell::{AppEvent, AppModel},
 };
 
+/// Which of the welcome screens is up.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Home,
+    /// Holds what [`AppModel::railway_at_hand`] said when the step was opened.
+    Timetable(Result<usize, OperateBlocked>),
+    Operate,
+    Tutorials,
+}
+
 pub struct Welcome {
     app: Entity<AppModel>,
     /// The timetable picked for each of [`SCENARIOS`].
     timetables: Vec<Entity<SelectState<Vec<SharedString>>>>,
     upload: Upload,
     saves: Saves,
-    tutorials_open: bool,
+    step: Step,
     name: Entity<InputState>,
     new_name: Entity<InputState>,
     watched: Option<(EntityId, Subscription)>,
@@ -79,7 +89,7 @@ impl Welcome {
             timetables,
             upload: Upload::default(),
             saves: Saves::default(),
-            tutorials_open: false,
+            step: Step::Home,
             name,
             new_name,
             watched: None,
@@ -96,7 +106,7 @@ impl Welcome {
             });
         }
         if !app.read(cx).home_open() {
-            self.tutorials_open = false;
+            self.step = Step::Home;
         }
         self.saves_follow(window, cx);
         cx.notify();
@@ -115,12 +125,17 @@ impl Welcome {
     pub fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.app.read(cx).saves_open() {
             self.escape_saves(window, cx);
-        } else if self.tutorials_open {
-            self.tutorials_open = false;
-            cx.notify();
+        } else if self.step != Step::Home {
+            self.go(Step::Home, cx);
         } else {
             self.close_home(cx);
         }
+    }
+
+    fn go(&mut self, step: Step, cx: &mut Context<Self>) {
+        self.clear_problem(cx);
+        self.step = step;
+        cx.notify();
     }
 
     fn close_home(&mut self, cx: &mut Context<Self>) {
@@ -177,10 +192,11 @@ impl Render for Welcome {
         if app.saves_open() {
             self.saves_dialog(cx).into_any_element()
         } else if app.home_open() {
-            if self.tutorials_open {
-                self.tutorials_screen(cx).into_any_element()
-            } else {
-                self.home_screen(cx).into_any_element()
+            match self.step {
+                Step::Home => self.home_screen(cx),
+                Step::Timetable(railway) => self.timetable_screen(railway, cx),
+                Step::Operate => self.operate_screen(cx),
+                Step::Tutorials => self.tutorials_screen(cx),
             }
         } else {
             Empty.into_any_element()

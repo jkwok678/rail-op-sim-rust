@@ -22,6 +22,7 @@ use rail_session::{
 use rail_sim::types::RunState;
 
 fn play(cx: &mut VisualTestContext) {
+    click("home-operate", cx);
     click(format!("play-{}", SCENARIOS.first().unwrap().id), cx);
 }
 

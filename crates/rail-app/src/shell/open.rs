@@ -156,6 +156,45 @@ impl Shell {
         });
     }
 
+    /// Opens a railway and starts an empty timetable on it.
+    pub(super) fn new_timetable_on(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.load(FailureAt::Window, window, cx, move || {
+            let loaded = railway::load(&Source::Files(paths))?;
+            let import_notice = (!loaded.warnings.is_empty()).then_some(ImportNotice {
+                file_names: loaded.imported_names,
+                warnings: loaded.warnings,
+                exported: false,
+                expanded: false,
+            });
+            let railway = loaded.railway.ok_or_else(|| {
+                OpenError::Railos("Pick a railway file (.json, .yaml, or .rly).".to_owned())
+            })?;
+            Ok(Opened {
+                ask: asks(&railway.file.name, false),
+                session_lost: false,
+                timetable: Some(NewTimetable::empty(railway.file.format)),
+                railway: Some(Railway {
+                    map: railway.file.map,
+                    document: RailwayDocument {
+                        name: railway.file.name,
+                        format: railway.file.format,
+                        path: railway.path,
+                    },
+                }),
+                mode: AppMode::Timetable,
+                snapshot: None,
+                from_files: false,
+                import_notice,
+                start_tutorial: None,
+            })
+        });
+    }
+
     /// With `picked` the player stays in the mode they are in.
     pub(super) fn open_source(
         &mut self,
