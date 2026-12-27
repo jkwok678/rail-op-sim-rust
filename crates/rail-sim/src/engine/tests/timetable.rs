@@ -5,12 +5,17 @@ use rail_core::timetable::{
     StartShuttle,
 };
 
+use crate::clock::SIM_DT;
+use crate::engine::EngineOptions;
 use crate::fixtures::actions::*;
 use crate::fixtures::play::*;
 use crate::fixtures::{Session, cell, line, service, session_with, t, timetable};
-use crate::timetable::timetable_entries;
+use crate::service_index::index_services;
+use crate::timetable::{run_due, timetable_entries};
 use crate::types::TrainTimetableState::{Done, Next, Upcoming};
-use crate::types::{CommandResult, RouteKind, RunStatus, SimCommand, TrainTimetableRow};
+use crate::types::{
+    CommandResult, RouteKind, RunStatus, ServiceRun, SimCommand, TrainId, TrainTimetableRow,
+};
 use crate::view_types::ExitArrivalView;
 
 const HOUR: f64 = 3600.0;
@@ -482,5 +487,196 @@ fn a_new_description_or_top_speed_takes_effect_where_the_train_stands() {
             "06:02:00: 1A01 changed its description to 'Stopping train' at Ashfield",
             "06:03:00: 1A01 changed its maximum speed to 45 km/h at Ashfield",
         ]
+    );
+}
+
+#[test]
+fn overdue_runs_stay_pending_while_blocked_and_dispatch_in_order_once_clear() {
+    let services = vec![
+        service("1X99", vec![start("06:00", 1, 2), remain_here()]),
+        service("1A01", vec![start("06:01", 0, 1), finish_exit("06:05", 6)]),
+        service("1B01", vec![start("06:02", 0, 1), finish_exit("06:06", 6)]),
+    ];
+    let mut s = running_with(&two_stations(), services);
+    s.advance(180.0);
+
+    let statuses: Vec<RunStatus> = s.state().runs.iter().map(|r| r.status).collect();
+    assert_eq!(
+        statuses,
+        [RunStatus::Running, RunStatus::Pending, RunStatus::Pending]
+    );
+    assert!(s.state().runs[1].blocked_reported);
+    assert!(s.state().runs[2].blocked_reported);
+
+    let blocker = TrainId(1);
+    assert!(s.handle(SimCommand::TakeControl { train_id: blocker }).ok);
+    assert!(s.handle(SimCommand::RemoveTrain { train_id: blocker }).ok);
+    s.advance(SIM_DT);
+    let statuses: Vec<RunStatus> = s.state().runs.iter().map(|r| r.status).collect();
+    assert_eq!(
+        statuses,
+        [RunStatus::Done, RunStatus::Running, RunStatus::Pending]
+    );
+    assert_eq!(s.state().runs[1].train_id, Some(TrainId(2)));
+
+    s.advance(120.0);
+    let statuses: Vec<RunStatus> = s.state().runs.iter().map(|r| r.status).collect();
+    assert_eq!(
+        statuses,
+        [RunStatus::Done, RunStatus::Done, RunStatus::Done]
+    );
+    assert_eq!(s.state().runs[2].train_id, Some(TrainId(3)));
+    assert_eq!(
+        saying(&s.log_texts(), "entered railway"),
+        [
+            "06:03:00: 1A01 entered railway at (0, 0)",
+            "06:03:28: 1B01 entered railway at (0, 0)",
+        ]
+    );
+}
+
+#[test]
+fn jump_clock_dispatches_overdue_runs_in_run_order() {
+    let services = vec![
+        service("1A01", vec![start("06:05", 0, 1), remain_here()]),
+        // why: earlier due time than 1A01, but second in state.runs.
+        service("1B01", vec![start("06:03", 2, 3), remain_here()]),
+        service("1C01", vec![start("06:07", 4, 5), remain_here()]),
+        service("1D01", vec![start("06:20", 6, 5), remain_here()]),
+    ];
+    let mut s = session_with(&two_stations(), timetable(services));
+    assert_eq!(
+        s.handle(SimCommand::JumpClock { minutes: 10.0 }),
+        CommandResult::done()
+    );
+    s.handle(SimCommand::Run);
+    s.advance(SIM_DT);
+
+    let statuses: Vec<RunStatus> = s.state().runs.iter().map(|r| r.status).collect();
+    assert_eq!(
+        statuses,
+        [
+            RunStatus::Running,
+            RunStatus::Running,
+            RunStatus::Running,
+            RunStatus::Pending,
+        ]
+    );
+    let headcodes: Vec<&str> = s
+        .state()
+        .trains
+        .iter()
+        .map(|train| train.headcode.as_str())
+        .collect();
+    assert_eq!(headcodes, ["1A01", "1B01", "1C01"]);
+    assert_eq!(s.state().runs[0].train_id, Some(TrainId(1)));
+    assert_eq!(s.state().runs[1].train_id, Some(TrainId(2)));
+    assert_eq!(s.state().runs[2].train_id, Some(TrainId(3)));
+    assert_eq!(s.state().runs[3].train_id, None);
+}
+
+#[test]
+fn resumed_session_dispatches_remaining_runs_identically() {
+    let map = two_stations();
+    let first = repeated(
+        service("1A01", vec![start("06:00", 0, 1), finish_exit("06:03", 6)]),
+        10.0,
+        1,
+        1,
+    );
+    let services = vec![
+        first,
+        service("1B01", vec![start("06:02", 1, 2), remain_here()]),
+        service("1C01", vec![start("06:03", 0, 1), finish_exit("06:08", 6)]),
+        service("1D01", vec![start("06:08", 6, 5), finish_exit("06:12", 0)]),
+    ];
+    let tt = timetable(services);
+
+    let mut whole = session_with(&map, tt.clone());
+    whole.handle(SimCommand::Run);
+    whole.advance(240.0);
+
+    // At 06:04: 1A01 done, 1A02 pending (06:10), 1B01 running at (1, 2), 1C01 overdue & blocked, 1D01 pending (06:08).
+    let statuses: Vec<RunStatus> = whole.state().runs.iter().map(|r| r.status).collect();
+    assert_eq!(
+        statuses,
+        [
+            RunStatus::Done,
+            RunStatus::Pending,
+            RunStatus::Running,
+            RunStatus::Pending,
+            RunStatus::Pending,
+        ]
+    );
+    assert!(whole.state().runs[3].blocked_reported);
+
+    let mut resumed = Session::new(EngineOptions {
+        snapshot: Some(saved(&whole)),
+        ..EngineOptions::new(&map, tt)
+    });
+    resumed.handle(SimCommand::Run);
+
+    let blocker = TrainId(2);
+    whole.advance(60.0);
+    resumed.advance(60.0);
+    assert!(
+        whole
+            .handle(SimCommand::TakeControl { train_id: blocker })
+            .ok
+    );
+    assert!(
+        whole
+            .handle(SimCommand::RemoveTrain { train_id: blocker })
+            .ok
+    );
+    assert!(
+        resumed
+            .handle(SimCommand::TakeControl { train_id: blocker })
+            .ok
+    );
+    assert!(
+        resumed
+            .handle(SimCommand::RemoveTrain { train_id: blocker })
+            .ok
+    );
+    whole.advance(600.0);
+    resumed.advance(600.0);
+
+    assert_eq!(resumed.state().runs, whole.state().runs);
+    assert_eq!(resumed.state().trains, whole.state().trains);
+    assert_eq!(resumed.log_texts(), whole.log_texts());
+}
+
+#[test]
+fn run_due_returns_infinity_for_missing_or_non_starting_services() {
+    let tt = timetable(vec![
+        repeated(
+            service("1A01", vec![start("06:05", 0, 1), remain_here()]),
+            10.0,
+            1,
+            1,
+        ),
+        takeover(
+            "2B01",
+            vec![start_new_service("06:10", "1A01"), remain_here()],
+        ),
+    ]);
+    let services = index_services(&tt);
+    let make_run = |service: &str, repeat: i64| ServiceRun {
+        service: service.to_owned(),
+        repeat,
+        status: RunStatus::Pending,
+        blocked_reported: false,
+        train_id: None,
+    };
+    let runs = [
+        make_run("1A01", 0),
+        make_run("1A01", 1),
+        make_run("2B01", 0),
+        make_run("MISSING", 0),
+    ];
+    assert_eq!(
+        run_due(&runs, &services),
+        [t("06:05"), t("06:15"), f64::INFINITY, f64::INFINITY]
     );
 }

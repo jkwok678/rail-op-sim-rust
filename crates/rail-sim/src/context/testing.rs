@@ -2,7 +2,7 @@
 
 use indexmap::IndexMap;
 use rail_core::enums::{BufferType, DirectedType, ExitType, SignalType, StraightType, SwitchType};
-use rail_core::timetable::{Cell, Timetable};
+use rail_core::timetable::{Cell, SimTime, Timetable};
 use rail_core::track::{Subtype, TrackKind};
 
 use super::RunnerContext;
@@ -14,6 +14,7 @@ use crate::random::{random_below, seed_random};
 use crate::service_index::{ServiceIndex, index_services};
 use crate::signalling::AspectInputs;
 use crate::speed_restrictions::plain_track_of;
+use crate::timetable::run_due;
 use crate::types::{
     Counters, RandomState, RunState, SimState, Train, TrainControl, TrainId, TrainStatus,
     TrainWorking, Trains,
@@ -173,6 +174,7 @@ pub struct Bench {
     pub chances: Chances,
     pub plain_track: Vec<NodeId>,
     pub aspect_inputs: Option<AspectInputs>,
+    pub run_due: Vec<SimTime>,
 }
 
 impl Bench {
@@ -191,11 +193,13 @@ impl Bench {
             chances: RAILOS_CHANCES,
             plain_track: plain_track_of(&graph),
             aspect_inputs: None,
+            run_due: Vec::new(),
             graph,
         }
     }
 
     pub fn ctx(&mut self) -> RunnerContext<'_> {
+        self.run_due = run_due(&self.state.runs, &self.services);
         RunnerContext {
             graph: &self.graph,
             state: &mut self.state,
@@ -204,6 +208,7 @@ impl Bench {
             chances: &self.chances,
             plain_track: &self.plain_track,
             aspect_inputs: &mut self.aspect_inputs,
+            run_due: &self.run_due,
         }
     }
 

@@ -13,6 +13,7 @@ use crate::log::LineMark;
 use crate::occupancy::{fouled_key, held_by, lies_against, next_seg};
 use crate::route_lock::locked_holder;
 use crate::routes::release_under;
+use crate::service_index::ServiceIndex;
 use crate::trains::{safe_entry_speed, segs_occupied, start_position, train_from_spec};
 use crate::types::{
     Route, RunStatus, ServiceRun, SignallerOrder, SimState, Train, TrainControl, TrainId,
@@ -72,12 +73,32 @@ pub fn expand_runs(timetable: &Timetable) -> Vec<ServiceRun> {
     timetable.services.iter().flat_map(runs_of).collect()
 }
 
+/// Precomputes when each run in `runs` is due, in the same order.
+///
+/// why: kept off `SimState`, so `dispatch_due` skips runs not yet due without
+/// looking up each service every step, while a resumed session builds it afresh.
+pub fn run_due(runs: &[ServiceRun], services: &ServiceIndex) -> Vec<SimTime> {
+    runs.iter()
+        .map(|run| {
+            let Some(service) = services.get(&run.service) else {
+                return f64::INFINITY;
+            };
+            let Some(start) = NewTrainStart::of(service) else {
+                return f64::INFINITY;
+            };
+            start.time + repeat_offset(service, run.repeat)
+        })
+        .collect()
+}
+
 pub fn dispatch_due(ctx: &mut RunnerContext<'_>) {
     let services = ctx.services;
+    let mut dues = ctx.run_due.iter();
     // why: taken out while a run is changed along with the rest of the state. Nothing below reads them.
     let mut runs = std::mem::take(&mut ctx.state.runs);
     for run in &mut runs {
-        if run.status != RunStatus::Pending {
+        let due = dues.next().copied();
+        if run.status != RunStatus::Pending || due.is_some_and(|due| ctx.state.time < due) {
             continue;
         }
         let Some(service) = services.get(&run.service) else {
