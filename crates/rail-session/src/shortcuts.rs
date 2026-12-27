@@ -253,13 +253,9 @@ impl ShortcutId {
                 "Calling-on signal",
                 Operate,
             ),
-            Self::RouteCancel => plain(
-                id,
-                "c",
-                &["C"],
-                "Cancel or cut routes (right-click one)",
-                Operate,
-            ),
+            Self::RouteCancel => {
+                plain(id, "c", &["C"], "Cancel or cut routes (click one)", Operate)
+            }
             Self::OperateLog => plain(id, "j", &["J"], "Show performance log", Operate),
             Self::OperateActionsDue => plain(id, "k", &["K"], "Show actions due", Operate),
             // why: Alt+arrows reorder, leaving the plain arrows for panning the map.

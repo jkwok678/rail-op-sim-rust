@@ -9,6 +9,7 @@ use rail_core::min_heap::MinHeap;
 use rail_core::timetable::{Action, Cell, SimTime, repeat_offset};
 use rail_core::track::{TrackKind, opposite_link};
 
+use crate::calling_on::calling_on_matches;
 use crate::engine::Engine;
 use crate::failures::has_failed;
 use crate::graph::{
@@ -343,11 +344,11 @@ impl Signaller {
             return;
         };
         let itinerary = self.itinerary(engine, train);
-        let (joins, called_on) = (itinerary.joins, train.calling_on_allowed);
+        let joins = itinerary.joins;
         let Some(way) = self.search(engine, signal, &itinerary) else {
             return;
         };
-        if called_on && joins {
+        if joins && self.may_call_on(engine, id) {
             let at = engine.graph()[signal.node].cell;
             if self.command(engine, SimCommand::CallOn { at }) {
                 self.tally.called_on += 1;
@@ -355,6 +356,11 @@ impl Signaller {
             return;
         }
         self.set_route_along(engine, &way);
+    }
+
+    fn may_call_on(&self, engine: &Engine, id: TrainId) -> bool {
+        let (graph, state) = (engine.graph(), engine.state());
+        calling_on_matches(graph, state, &self.services).contains_key(&id)
     }
 
     fn leaves_soon(&self, engine: &Engine, train: &Train) -> bool {

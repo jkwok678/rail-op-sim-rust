@@ -55,6 +55,7 @@ pub(crate) fn sim_view() -> SimView {
         pending_route: None,
         trains: Vec::new(),
         arrivals: Vec::new(),
+        upcoming: Vec::new(),
         actions_due: Vec::new(),
         counters: Counters::default(),
         scoring: ScoringBasis::default(),

@@ -15,7 +15,7 @@ fn range(from: i32, to: i32) -> Vec<i32> {
     (from..=to).collect()
 }
 
-const WHOLE: &str = "That would cancel the whole route. Right-click its start to do that.";
+const WHOLE: &str = "That would cancel the whole route. Click its start to do that.";
 
 #[test]
 fn a_cut_takes_out_what_railos_would_or_says_why_not() {

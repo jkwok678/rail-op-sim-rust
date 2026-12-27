@@ -288,7 +288,7 @@ fn each_route_kind_is_chosen_and_cancelling_replaces_it(cx: &mut TestAppContext)
     assert!(
         panel
             .said("route-hint")
-            .starts_with("Right-click a route's start")
+            .starts_with("Click a route's start")
     );
     panel.click("set-all");
     assert_eq!(panel.sent(), Some(SimCommand::SetAllAutoRoutes));

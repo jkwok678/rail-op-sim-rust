@@ -179,7 +179,6 @@ pub fn train_from_spec(
         control: TrainControl::Timetable,
         reminder: None,
         action_reminders: Vec::new(),
-        calling_on_allowed: false,
         calling_on: false,
         allowed_call_on_node: None,
         delay_s: 0.0,

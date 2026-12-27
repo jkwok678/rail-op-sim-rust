@@ -197,6 +197,7 @@ fn view(time: f64, trains: Vec<TrainView>) -> SimView {
         pending_route: None,
         trains,
         arrivals: Vec::new(),
+        upcoming: Vec::new(),
         actions_due: Vec::new(),
         counters: Counters::default(),
         scoring: ScoringBasis::default(),

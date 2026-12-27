@@ -4,17 +4,20 @@ use rail_core::timetable::headcode_of;
 use rail_core::track::Subtype;
 
 use crate::actions_due::actions_due;
+use crate::calling_on::calling_on_matches;
 use crate::context::Reader;
 use crate::control::{available_follow_on_service, can_restore_timetable, train_just_ahead};
 use crate::delays::whole_minutes;
 use crate::failures::{failure_kind, has_failed, repair_band};
 use crate::graph::{NodeId, PerNode, RailGraph, RailIndex, Seg};
 use crate::lateness::scoring_basis;
-use crate::timetable::{has_arrived, next_action_text, next_entrants, next_exit_arrivals};
+use crate::timetable::{
+    has_arrived, next_action_text, next_entrants, next_exit_arrivals, upcoming_trains,
+};
 use crate::trains::train_spans;
 use crate::types::{
-    BarrierState, CrossingState, Failure, MaxLateness, Route, ScoringBasis, SimState, Train,
-    TrainControl,
+    BarrierState, CrossingState, Failure, MaxLateness, Route, RunStatus, ScoringBasis, SimState,
+    Train, TrainControl,
 };
 use crate::view_types::{
     ActionDueView, DisruptionsView, ExitArrivalView, FailureView, LevelCrossingView,
@@ -50,7 +53,7 @@ fn can_look_to_join(train: &Train) -> bool {
     train.speed <= 0.0 && matches!(train.control, TrainControl::Signaller { .. })
 }
 
-fn build_train(reader: Reader<'_>, train: &Train) -> TrainView {
+fn build_train(reader: Reader<'_>, train: &Train, calling_on_allowed: bool) -> TrainView {
     let Reader {
         graph,
         state,
@@ -82,7 +85,7 @@ fn build_train(reader: Reader<'_>, train: &Train) -> TrainView {
         follow_on_service_ref: available_follow_on_service(services, train)
             .map(|candidate| candidate.next_ref),
         reminder: train.reminder.clone(),
-        calling_on_allowed: train.calling_on_allowed,
+        calling_on_allowed,
         random_delay_mins: (random_delay_mins > 0.0).then_some(random_delay_mins),
         failed: train.failed,
         train_ahead: can_look_to_join(train) && train_just_ahead(graph, state, train).is_some(),
@@ -203,8 +206,11 @@ fn build_failures(graph: &RailGraph, state: &SimState) -> Vec<FailureView> {
 }
 
 fn build_trains(reader: Reader<'_>) -> Vec<TrainView> {
+    let callable = calling_on_matches(reader.graph, reader.state, reader.services);
     let trains = reader.state.trains.iter();
-    trains.map(|train| build_train(reader, train)).collect()
+    trains
+        .map(|train| build_train(reader, train, callable.contains_key(&train.id)))
+        .collect()
 }
 
 pub fn build_view(reader: Reader<'_>, max_lateness: &MaxLateness) -> SimView {
@@ -224,6 +230,7 @@ pub fn build_view(reader: Reader<'_>, max_lateness: &MaxLateness) -> SimView {
         locked_routes: build_locked_routes(graph, state),
         pending_route: build_pending_route(graph, state),
         arrivals: next_exit_arrivals(&entrants),
+        upcoming: upcoming_trains(reader),
         actions_due: actions_due(reader, &entrants),
         scoring: scoring_basis(reader, max_lateness),
         disruptions: build_disruptions(state),
@@ -268,6 +275,8 @@ pub struct ViewChangeTracker {
     locked_routes: Vec<(RouteShape, f64)>,
     pending: Option<Route>,
     arrivals: Vec<ExitArrivalView>,
+    // why: a run never goes back to pending, so the count alone says whether the list has changed.
+    pending_runs: usize,
     actions_due: Vec<ActionDueView>,
     scoring: ScoringBasis,
     disruptions: DisruptionsView,
@@ -294,6 +303,14 @@ fn lock_shapes(state: &SimState) -> Vec<(RouteShape, f64)> {
         .collect()
 }
 
+fn pending_runs_count(state: &SimState) -> usize {
+    state
+        .runs
+        .iter()
+        .filter(|run| run.status == RunStatus::Pending)
+        .count()
+}
+
 impl ViewChangeTracker {
     /// Starts from the present, so that only what changes from here on is sent.
     pub fn new(reader: Reader<'_>, max_lateness: &MaxLateness) -> Self {
@@ -309,6 +326,7 @@ impl ViewChangeTracker {
             locked_routes: lock_shapes(state),
             pending: pending_route(state).cloned(),
             arrivals: next_exit_arrivals(&entrants),
+            pending_runs: pending_runs_count(state),
             actions_due: actions_due(reader, &entrants),
             scoring: scoring_basis(reader, max_lateness),
             disruptions: build_disruptions(state),
@@ -321,6 +339,7 @@ impl ViewChangeTracker {
         let Reader { graph, state, .. } = reader;
         let entrants = next_entrants(reader);
         let arrivals = next_exit_arrivals(&entrants);
+        let pending_runs = pending_runs_count(state);
         let due = actions_due(reader, &entrants);
         let scoring = scoring_basis(reader, max_lateness);
         let disruptions = build_disruptions(state);
@@ -353,6 +372,8 @@ impl ViewChangeTracker {
                 .then(|| build_locked_routes(graph, state)),
             pending_route: pending_changed.then(|| build_pending_route(graph, state)),
             arrivals: changed(&mut self.arrivals, &arrivals).then_some(arrivals),
+            upcoming: changed(&mut self.pending_runs, &pending_runs)
+                .then(|| upcoming_trains(reader)),
             actions_due: changed(&mut self.actions_due, &due).then_some(due),
             scoring: changed(&mut self.scoring, &scoring).then_some(scoring),
             disruptions: changed(&mut self.disruptions, &disruptions).then_some(disruptions),
@@ -384,6 +405,7 @@ pub fn apply_view_changes(view: &mut SimView, changes: SimViewChanges) {
         locked_routes,
         pending_route,
         arrivals,
+        upcoming,
         actions_due,
         scoring,
         disruptions,
@@ -402,6 +424,7 @@ pub fn apply_view_changes(view: &mut SimView, changes: SimViewChanges) {
     replace(&mut view.locked_routes, locked_routes);
     replace(&mut view.pending_route, pending_route);
     replace(&mut view.arrivals, arrivals);
+    replace(&mut view.upcoming, upcoming);
     replace(&mut view.actions_due, actions_due);
     replace(&mut view.scoring, scoring);
     replace(&mut view.disruptions, disruptions);

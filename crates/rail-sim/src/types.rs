@@ -228,8 +228,6 @@ pub struct Train {
     pub reminder: Option<String>,
     /// why: RailOS `Reminder` on an action. Each is dropped when it fires, so it is not raised again on a repeat.
     pub action_reminders: Vec<ActionReminder>,
-    /// why: the train may be called on past the protecting red signal.
-    pub calling_on_allowed: bool,
     /// why: advancing under calling-on authority, which caps speed.
     pub calling_on: bool,
     /// why: the red signal this train was called on past. Cleared once the train has entered past it.

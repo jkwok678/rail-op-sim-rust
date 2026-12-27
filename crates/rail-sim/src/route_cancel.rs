@@ -142,9 +142,7 @@ fn choose_cut(
     }
     let cut = cut_at(graph, state, route, i);
     if i > 0 && cut == (0..route.segs.len()) {
-        return Err(
-            "That would cancel the whole route. Right-click its start to do that.".to_owned(),
-        );
+        return Err("That would cancel the whole route. Click its start to do that.".to_owned());
     }
     check_leftover(graph, route, cut.start)?;
     Ok(cut)

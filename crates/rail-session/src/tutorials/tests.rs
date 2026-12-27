@@ -359,10 +359,10 @@ fn operate_reaches_every_step_in_order() {
     assert!(
         h.card()
             .text
-            .contains("press Cancel (C), then right-click Signal 1")
+            .contains("press Cancel (C), then click Signal 1")
     );
     h.cancel_armed = true;
-    assert!(h.card().text.starts_with("Now right-click Signal 1"));
+    assert!(h.card().text.starts_with("Now click Signal 1"));
     h.cancel_route(sig1, false);
     titles.push(h.card().title);
 
@@ -454,7 +454,7 @@ fn operate_works_with_auto_routes() {
     h.cmd(SimCommand::SetAllAutoRoutes);
     h.run_or_pause();
     h.run_until(|s| s.card().step == 6, 480.0);
-    assert!(h.card().text.contains("right-click"));
+    assert!(h.card().text.contains("then click"));
     h.cancel_route(cell(4, 0), false);
     assert_eq!(h.card().step, TUTORIAL_STEPS);
 }

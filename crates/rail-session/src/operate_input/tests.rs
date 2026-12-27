@@ -107,7 +107,7 @@ fn resolves_clicks() {
             CANCELLING,
             Left,
             false,
-            OperateIntent::None,
+            OperateIntent::CancelRoute { at: AT },
         ),
     ];
     for (name, state, button, on_points, expected) in cases {
@@ -147,7 +147,7 @@ fn a_crossing_is_lowered_or_raised_only_when_nothing_else_is_asked() {
     );
     assert_eq!(
         on_crossing(CANCELLING, ClickButton::Left),
-        OperateIntent::None
+        OperateIntent::CancelRoute { at: AT }
     );
     assert_eq!(
         on_crossing(CANCELLING, ClickButton::Right),

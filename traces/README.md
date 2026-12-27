@@ -1,6 +1,6 @@
 # Recorded sessions
 
-Sessions of the TypeScript engine at `12c8a46`, which the Rust engine must match. The format is in
+Sessions of the TypeScript engine at `ef88101`, which the Rust engine must match. The format is in
 [tools/recorder/README.md](../tools/recorder/README.md). Do not edit them by hand; make them again with
 
 ```sh
@@ -15,7 +15,7 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | Trace | Steps | Checkpoints | Needs | Snapshot | KB |
 |---|---:|---:|---|---|---:|
 | log-01 | 110 | 12 | nothing |  | 6 |
-| log-02 | 74 | 9 | nothing |  | 5 |
+| log-02 | 74 | 9 | nothing |  | 6 |
 | log-03 | 89 | 10 | nothing |  | 5 |
 | log-04 | 85 | 10 | nothing |  | 6 |
 | log-05 | 54 | 7 | nothing |  | 4 |
@@ -44,7 +44,7 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | railway-04 | 1421 | 7 | nothing | yes | 19 |
 | railway-05 | 1049 | 6 | nothing |  | 14 |
 | railway-06 | 812 | 5 | nothing |  | 13 |
-| railway-07 | 914 | 5 | nothing | yes | 13 |
+| railway-07 | 914 | 5 | nothing | yes | 14 |
 | railway-08 | 756 | 5 | nothing |  | 11 |
 | railway-09 | 2029 | 10 | nothing | yes | 25 |
 | railway-10 | 1628 | 8 | nothing |  | 21 |
@@ -70,17 +70,17 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | hand-missed-events | 29 | 4 | nothing |  | 4 |
 | hand-split-nowhere | 4 | 2 | nothing |  | 3 |
 | hand-upright-crossing | 5 | 2 | nothing |  | 2 |
-| hand-delays | 54 | 7 | delays |  | 8 |
+| hand-delays | 54 | 7 | delays |  | 9 |
 | hand-points-and-signal-failures | 47 | 6 | failures |  | 4 |
-| hand-speed-restrictions | 45 | 6 | failures |  | 5 |
+| hand-speed-restrictions | 45 | 6 | failures |  | 6 |
 | hand-train-failures | 68 | 8 | trainFailures |  | 5 |
-| test-callingOn-does-not-allow-calling-on-when-no-train-blocks-the-platform-1 | 3 | 2 | nothing |  | 2 |
+| test-callingOn-does-not-allow-calling-on-when-no-train-blocks-the-platform-1 | 3 | 2 | nothing |  | 3 |
 | test-callingOn-lets-an-earlier-route-the-called-on-train-will-run-over-be-cancelled-1 | 7 | 2 | nothing |  | 3 |
 | test-callingOn-still-holds-the-train-when-the-session-is-saved-and-resumed-2 | 3 | 2 | nothing | yes | 3 |
 | test-clockJump-is-refused-while-running-and-unless-it-is-a-whole-number-of-minutes-forward-1 | 6 | 2 | nothing |  | 2 |
 | test-clockJump-logs-minutes-hours-and-combined-jumps-at-the-pre-jump-time-1 | 3 | 2 | nothing |  | 2 |
 | test-control-keeps-both-reminders-and-the-lower-speed-limit-when-trains-join-1 | 1 | 2 | nothing | yes | 2 |
-| test-control-refuses-timetable-commands-to-a-train-that-has-finished-its-timetable-1 | 6 | 2 | nothing |  | 2 |
+| test-control-refuses-timetable-commands-to-a-train-that-has-finished-its-timetable-1 | 6 | 2 | nothing |  | 3 |
 | test-control-refuses-to-join-onto-a-moving-train-1 | 1 | 2 | nothing | yes | 2 |
 | test-control-refuses-to-step-a-train-into-the-one-ahead-1 | 3 | 2 | nothing | yes | 2 |
 | test-control-withdraws-a-call-on-when-the-signaller-takes-the-train-over-1 | 4 | 2 | nothing |  | 3 |
@@ -117,7 +117,7 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | test-oldSession-opens-a-session-saved-by-an-older-build-and-plays-it-to-the-end-1 | 9 | 2 | nothing | yes | 4 |
 | test-reminders-has-no-departure-to-choose-where-the-action-has-one-time-1 | 3 | 2 | nothing |  | 3 |
 | test-reminders-prunes-unfired-reminders-across-shuttle-repeats-while-still-firing-a-reminder-on-the-transition-itself-1 | 306 | 32 | nothing |  | 8 |
-| test-reminders-is-refused-for-a-join-and-for-an-action-that-has-happened-1 | 3 | 2 | nothing |  | 2 |
+| test-reminders-is-refused-for-a-join-and-for-an-action-that-has-happened-1 | 3 | 2 | nothing |  | 3 |
 | test-reminders-is-refused-where-the-action-already-has-a-warning-1 | 3 | 2 | nothing |  | 3 |
 | test-reminders-keeps-one-reminder-when-set-twice-1 | 4 | 2 | nothing |  | 3 |
 | test-routeCancel-name-11-1 | 2 | 2 | nothing |  | 2 |
@@ -159,7 +159,7 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | test-timetable-holds-a-split-while-another-train-stands-on-the-cells-it-needs-1 | 2 | 2 | nothing |  | 3 |
 | test-timetable-holds-a-split-while-points-ahead-lie-against-it-then-splits-once-points-are-thrown-1 | 5 | 2 | nothing |  | 3 |
 | test-timetable-merges-signallerMaxSpeed-reminder-and-lengthM-on-couple-1 | 3 | 2 | nothing | yes | 3 |
-| test-timetable-resets-extraDwell-when-setting-off-so-the-next-stop-uses-normal-dwell-1 | 2 | 2 | nothing |  | 2 |
+| test-timetable-resets-extraDwell-when-setting-off-so-the-next-stop-uses-normal-dwell-1 | 2 | 2 | nothing |  | 3 |
 | test-timetable-splits-a-train-that-overhangs-a-one-cell-platform-one-cell-each-way-1 | 2 | 2 | nothing |  | 3 |
 | test-timetable-uses-the-straddle-and-behind-split-layouts-when-space-ahead-is-limited-1 | 2 | 2 | nothing |  | 3 |
 | test-timetable-describes-0-kind-10-1 | 2 | 2 | nothing |  | 2 |
@@ -177,5 +177,5 @@ node tools/recorder/cli.ts verify traces/*.json.gz
 | test-trainRules-lets-a-train-without-any-coast-to-a-stand-1 | 5 | 2 | nothing | yes | 3 |
 | test-warnings-warns-on-a-stop-s-arrival-and-not-its-departure-1 | 2 | 2 | nothing |  | 2 |
 | test-warnings-warns-when-a-train-enters-the-railway-or-is-created-1 | 2 | 2 | nothing |  | 2 |
-| lea-valley-calm | 3506 | 19 | nothing |  | 368 |
-| lea-valley-major | 7910 | 41 | delays, failures, trainFailures |  | 912 |
+| lea-valley-calm | 3506 | 19 | nothing |  | 384 |
+| lea-valley-major | 7910 | 41 | delays, failures, trainFailures |  | 947 |

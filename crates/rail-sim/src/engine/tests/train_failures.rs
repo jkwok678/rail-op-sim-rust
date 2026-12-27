@@ -278,8 +278,15 @@ fn waiting_outside() -> (Session, TrainId) {
     let mut s = failing(&map, services);
     s.advance(60.0);
     let id = s.headed("2B02");
-    assert!(s.train(id).calling_on_allowed);
+    assert!(may_call_on(&s, id));
     (s, id)
+}
+
+fn may_call_on(s: &Session, id: crate::types::TrainId) -> bool {
+    s.view()
+        .trains
+        .iter()
+        .any(|train| train.id == id && train.calling_on_allowed)
 }
 
 #[test]
@@ -287,7 +294,7 @@ fn a_failed_train_is_not_called_on_until_it_is_repaired() {
     let (mut s, train_id) = waiting_outside();
     let call_on = CallOn { at: cell(2, 0) };
     fail_now(&mut s);
-    assert!(!s.train(train_id).calling_on_allowed);
+    assert!(!may_call_on(&s, train_id));
     let refusal = "No train can be called on at that signal.";
     s.refused(call_on.clone(), refusal);
 

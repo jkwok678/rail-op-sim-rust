@@ -1,6 +1,6 @@
 //! What each command does.
 
-use crate::calling_on::{call_on, refresh_calling_on_flags};
+use crate::calling_on::call_on;
 use crate::clock::{
     after_pause, after_run, can_jump_clock, clock_jump_log_text, clock_speed_log_text,
     is_jump_minutes,
@@ -100,7 +100,6 @@ pub fn handle(ctx: &mut RunnerContext<'_>, command: &SimCommand) -> CommandResul
                 work_crossings(ctx.graph, ctx.state, ctx.log);
             }
             refresh_aspects_if_changed(ctx.graph, ctx.state, ctx.aspect_inputs);
-            refresh_calling_on_flags(ctx.graph, ctx.state, ctx.services);
             result
         }
     }
