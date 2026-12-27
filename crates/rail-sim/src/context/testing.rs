@@ -12,6 +12,7 @@ use crate::graph::{GraphNode, NodeId, PerNode, RailGraph, RailIndex};
 use crate::log::PerformanceLog;
 use crate::random::{random_below, seed_random};
 use crate::service_index::{ServiceIndex, index_services};
+use crate::signalling::AspectInputs;
 use crate::speed_restrictions::plain_track_of;
 use crate::types::{
     Counters, RandomState, RunState, SimState, Train, TrainControl, TrainId, TrainStatus,
@@ -171,6 +172,7 @@ pub struct Bench {
     pub log: PerformanceLog,
     pub chances: Chances,
     pub plain_track: Vec<NodeId>,
+    pub aspect_inputs: Option<AspectInputs>,
 }
 
 impl Bench {
@@ -188,6 +190,7 @@ impl Bench {
             log: PerformanceLog::new(),
             chances: RAILOS_CHANCES,
             plain_track: plain_track_of(&graph),
+            aspect_inputs: None,
             graph,
         }
     }
@@ -200,6 +203,7 @@ impl Bench {
             log: &mut self.log,
             chances: &self.chances,
             plain_track: &self.plain_track,
+            aspect_inputs: &mut self.aspect_inputs,
         }
     }
 

@@ -14,7 +14,7 @@ use crate::log::LineMark;
 use crate::route_cancel::cancel_route;
 use crate::route_lock::release_locks;
 use crate::routes::{check_route_start, set_all_auto_routes, set_route, toggle_points};
-use crate::signalling::refresh_aspects;
+use crate::signalling::refresh_aspects_if_changed;
 use crate::train_failures::set_train_failure_rate;
 use crate::types::{CommandResult, RunState, SimCommand};
 
@@ -99,7 +99,7 @@ pub fn handle(ctx: &mut RunnerContext<'_>, command: &SimCommand) -> CommandResul
             if ctx.state.run == RunState::Prestart {
                 work_crossings(ctx.graph, ctx.state, ctx.log);
             }
-            refresh_aspects(ctx.graph, ctx.state);
+            refresh_aspects_if_changed(ctx.graph, ctx.state, ctx.aspect_inputs);
             refresh_calling_on_flags(ctx.graph, ctx.state, ctx.services);
             result
         }

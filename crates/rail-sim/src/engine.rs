@@ -23,7 +23,7 @@ use crate::messages::{acknowledge, is_held};
 use crate::random::seed_random;
 use crate::routes::release_under;
 use crate::service_index::{ServiceIndex, index_services};
-use crate::signalling::RED;
+use crate::signalling::{AspectInputs, RED};
 use crate::snapshot::{
     EngineSnapshot, InvalidSnapshotError, SNAPSHOT_LOG_LIMIT, check_snapshot_fits, take_snapshot,
 };
@@ -82,6 +82,8 @@ pub struct Engine {
     log_cut: bool,
     max_lateness: MaxLatenessTracker,
     changes: ViewChangeTracker,
+    /// why: kept off `SimState`, so a resumed session works its aspects out afresh.
+    aspect_inputs: Option<AspectInputs>,
     drained: usize,
     version: u64,
     /// why: keyed by train, so a working whose rows have not changed is not sent again.
@@ -177,6 +179,7 @@ impl Engine {
             log_cut,
             max_lateness,
             changes,
+            aspect_inputs: None,
             drained: 0,
             version: 0,
             sent_workings: IndexMap::new(),
@@ -309,6 +312,7 @@ impl Engine {
             log: &mut self.log,
             chances: &self.chances,
             plain_track: &self.plain_track,
+            aspect_inputs: &mut self.aspect_inputs,
         }
     }
 
