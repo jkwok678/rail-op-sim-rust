@@ -6,6 +6,7 @@ use crate::chances::Chances;
 use crate::graph::{NodeId, RailGraph};
 use crate::log::{LineMark, PerformanceLog, TimedKind};
 use crate::service_index::ServiceIndex;
+use crate::signalling::AspectInputs;
 use crate::types::SimState;
 
 /// The session being run, borrowed for one step or command.
@@ -20,6 +21,8 @@ pub struct RunnerContext<'a> {
     pub chances: &'a Chances,
     /// why: the railway never changes, so what a speed restriction can fall on is found once.
     pub plain_track: &'a [NodeId],
+    /// why: kept off the state, so a resumed session works its aspects out afresh.
+    pub aspect_inputs: &'a mut Option<AspectInputs>,
 }
 
 /// The session as something that only asks about it sees it.

@@ -7,7 +7,7 @@ use crate::crossings::work_crossings;
 use crate::failures::repair_due;
 use crate::route_lock::release_locks;
 use crate::routes::{commit_pending_route, drop_single_cells};
-use crate::signalling::refresh_aspects;
+use crate::signalling::refresh_aspects_if_changed;
 use crate::speed_restrictions::restrict_track;
 use crate::timetable::{dispatch_due, stop_target, work_dwelling};
 use crate::train_failures::fail_trains;
@@ -43,7 +43,7 @@ pub fn step(ctx: &mut RunnerContext<'_>) {
     dispatch_due(ctx);
     fail_trains(ctx);
     work_standing_trains(ctx);
-    refresh_aspects(graph, ctx.state);
+    refresh_aspects_if_changed(graph, ctx.state, ctx.aspect_inputs);
     let mut events = Vec::new();
     for id in ctx.state.trains.ids() {
         let stop_at = stop_target(ctx, &ctx.state.trains[id]);
@@ -52,6 +52,6 @@ pub fn step(ctx: &mut RunnerContext<'_>) {
     for event in &events {
         handle_move_event(ctx, event);
     }
-    refresh_aspects(graph, ctx.state);
+    refresh_aspects_if_changed(graph, ctx.state, ctx.aspect_inputs);
     refresh_calling_on_flags(graph, ctx.state, ctx.services);
 }

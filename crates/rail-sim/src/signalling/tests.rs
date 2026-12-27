@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use proptest::sample::{Index, subsequence};
 
 use super::*;
-use crate::context::testing::Bench;
+use crate::context::testing::{Bench, train as make_train};
 use crate::fixtures::{cell, line, one_way_line, signalled_loop};
 use crate::invariants::reference_aspects;
 use crate::scenarios::cases;
@@ -176,6 +176,259 @@ proptest! {
             reference_aspects(&bench.graph, &bench.state, is_occupied)
         );
     }
+}
+
+#[derive(Debug, Clone)]
+enum AspectChange {
+    Trains(Vec<Seg>),
+    Routes(Vec<(bool, usize, usize)>),
+    Kind(RouteKind),
+    Barriers(BarrierState),
+    Failures(Vec<i32>),
+    Departure(Option<i32>),
+    Time(i32),
+    CutOne { at: usize, rear: bool },
+}
+
+fn apply_aspect_change(
+    bench: &Bench,
+    whole: &[Route],
+    base_time: f64,
+    state: &mut SimState,
+    change: &AspectChange,
+) {
+    match change {
+        AspectChange::Trains(segs) => {
+            state.trains = segs
+                .iter()
+                .enumerate()
+                .map(|(i, &seg)| {
+                    let mut train = make_train(i as i64 + 1);
+                    train.segs = vec![seg];
+                    train
+                })
+                .collect();
+        }
+        AspectChange::Routes(cuts) => {
+            // why: each route keeps its id and loses cells from its ends, as in play.
+            state.routes = whole
+                .iter()
+                .zip(cuts)
+                .filter_map(|(route, &(gone, cut, rear))| {
+                    let end = route.segs.len().saturating_sub(cut);
+                    if gone || rear >= end {
+                        return None;
+                    }
+                    let mut route = route.clone();
+                    route.segs = route.segs[rear..end].to_vec();
+                    Some(route)
+                })
+                .collect();
+        }
+        AspectChange::Kind(kind) => {
+            state.routes = whole
+                .iter()
+                .map(|route| {
+                    let mut route = route.clone();
+                    route.kind = *kind;
+                    route
+                })
+                .collect();
+        }
+        AspectChange::Barriers(barriers) => {
+            for crossing in &mut state.crossings {
+                crossing.barriers = *barriers;
+            }
+        }
+        AspectChange::Failures(gxs) => {
+            state.failures = gxs
+                .iter()
+                .map(|&gx| Failure {
+                    node: bench.node(cell(gx, 0)),
+                    failed_at: 0.0,
+                    repair_at: 1e9,
+                })
+                .collect();
+        }
+        AspectChange::Departure(since) => {
+            let exit = bench.node(cell(16, 0));
+            state.departures = since
+                .map(|since| {
+                    let first = base_time - f64::from(since);
+                    Departure {
+                        exit,
+                        clears_at: [first, first + 30.0, first + 60.0],
+                    }
+                })
+                .into_iter()
+                .collect();
+        }
+        AspectChange::Time(later) => {
+            state.time = base_time + f64::from(*later);
+        }
+        AspectChange::CutOne { at, rear } => {
+            if let Some(route) = state.routes.get_mut(*at)
+                && route.segs.len() > 1
+            {
+                if *rear {
+                    route.segs.remove(0);
+                } else {
+                    route.segs.pop();
+                }
+            }
+        }
+    }
+}
+
+fn aspects_of(graph: &RailGraph, state: &SimState) -> PerNode<i32> {
+    let occupied = train_keys(graph, &state.trains);
+    reference_aspects(graph, state, |route, i| {
+        route
+            .segs
+            .get(i)
+            .is_some_and(|&seg| holder_of(graph, &occupied, seg).is_some())
+    })
+}
+
+proptest! {
+    #![proptest_config(cases(2000))]
+
+    #[test]
+    fn has_inputs_that_change_whenever_an_aspect_does(
+        joins in vec(any::<bool>(), SIGNALS.len()),
+        trains in vec(0_usize..14, 0..=2),
+        cuts in vec((any::<bool>(), 0_usize..=2, 0_usize..=2), SIGNALS.len()),
+        kind in prop_oneof![Just(Auto), Just(Preferred)],
+        barriers in prop::sample::select(vec![
+            BarrierState::Up,
+            BarrierState::Lowering,
+            BarrierState::Down,
+            BarrierState::Raising,
+        ]),
+        failures in subsequence(SIGNALS.to_vec(), 0..=SIGNALS.len()),
+        departure in option::of(-30_i32..=90),
+        time in 0_i32..=120,
+        change_idx in 0_usize..8,
+        next_trains in vec(0_usize..14, 0..=2),
+        next_cuts in vec((any::<bool>(), 0_usize..=2, 0_usize..=2), SIGNALS.len()),
+        next_kind in prop_oneof![Just(Auto), Just(Preferred)],
+        next_barriers in prop::sample::select(vec![
+            BarrierState::Up,
+            BarrierState::Lowering,
+            BarrierState::Down,
+            BarrierState::Raising,
+        ]),
+        next_failures in subsequence(SIGNALS.to_vec(), 0..=SIGNALS.len()),
+        next_departure in option::of(-30_i32..=90),
+        next_time in 0_i32..=120,
+        cut_at in 0_usize..SIGNALS.len(),
+        cut_rear in any::<bool>(),
+    ) {
+        let sections = SIGNALS.map(|gx| (gx, gx + 2));
+        let bench = with_routes(LINE, &sections, Preferred);
+        let whole = join(&bench.state.routes, &joins);
+        let cells: Vec<Seg> = bench.state.routes.iter().flat_map(|r| r.segs.iter().copied()).collect();
+        let base_time = bench.state.time;
+
+        let mut before = bench.state.clone();
+        for crossing in &mut before.crossings {
+            crossing.barriers = BarrierState::Down;
+        }
+        let train_segs: Vec<Seg> = trains.into_iter().map(|i| cells[i % cells.len()]).collect();
+        let route_cuts: Vec<(bool, usize, usize)> = cuts.into_iter().take(whole.len()).collect();
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Routes(route_cuts));
+        for route in &mut before.routes {
+            route.kind = kind;
+        }
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Trains(train_segs));
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Barriers(barriers));
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Failures(failures));
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Departure(departure));
+        apply_aspect_change(&bench, &whole, base_time, &mut before, &AspectChange::Time(time));
+
+        let mut cache = None;
+        refresh_aspects_if_changed(&bench.graph, &mut before, &mut cache);
+        prop_assert_eq!(&before.aspects, &aspects_of(&bench.graph, &before));
+
+        let change = match change_idx {
+            0 => AspectChange::Trains(next_trains.into_iter().map(|i| cells[i % cells.len()]).collect()),
+            1 => AspectChange::Routes(next_cuts.into_iter().take(whole.len()).collect()),
+            2 => AspectChange::Kind(next_kind),
+            3 => AspectChange::Barriers(next_barriers),
+            4 => AspectChange::Failures(next_failures),
+            5 => AspectChange::Departure(next_departure),
+            6 => AspectChange::Time(next_time),
+            _ => AspectChange::CutOne { at: cut_at % whole.len(), rear: cut_rear },
+        };
+        let mut after = before.clone();
+        apply_aspect_change(&bench, &whole, base_time, &mut after, &change);
+
+        let unchanged = cache.as_ref().unwrap().matches(&after);
+        refresh_aspects_if_changed(&bench.graph, &mut after, &mut cache);
+        let fresh = aspects_of(&bench.graph, &after);
+        prop_assert_eq!(&after.aspects, &fresh);
+        if unchanged {
+            prop_assert_eq!(&fresh, &aspects_of(&bench.graph, &before));
+        }
+    }
+}
+
+#[test]
+fn tells_failed_track_from_a_train_that_has_just_left() {
+    let sections = SIGNALS.map(|gx| (gx, gx + 2));
+    let bench = with_routes(LINE, &sections, Preferred);
+    let exit = bench.node(cell(16, 0));
+
+    let mut failed = bench.state.clone();
+    failed.failures = [exit, NodeId(0)]
+        .into_iter()
+        .map(|node| Failure {
+            node,
+            failed_at: 0.0,
+            repair_at: 1e9,
+        })
+        .collect();
+
+    let mut departing = bench.state.clone();
+    departing.departures = vec![Departure {
+        exit,
+        clears_at: [1e9, 1e9, 1e9],
+    }];
+
+    assert!(!AspectInputs::of(&failed).matches(&departing));
+}
+
+#[test]
+fn tells_automatic_from_preferred_when_a_train_has_just_left() {
+    let mut bench = with_routes("X->-X", &[(2, 4)], Auto);
+    let signal = bench.node(cell(2, 0));
+    let exit = bench.node(cell(4, 0));
+    for crossing in &mut bench.state.crossings {
+        crossing.barriers = BarrierState::Down;
+    }
+    let start = bench.state.time;
+    bench.state.departures.push(Departure {
+        exit,
+        clears_at: [start + 10.0, start + 20.0, start + 30.0],
+    });
+
+    let auto_state = bench.state.clone();
+    let mut preferred_state = auto_state.clone();
+    preferred_state.routes[0].kind = Preferred;
+    assert!(!AspectInputs::of(&auto_state).matches(&preferred_state));
+
+    let mut cache = None;
+    let mut state = auto_state;
+    refresh_aspects_if_changed(&bench.graph, &mut state, &mut cache);
+    assert_eq!(state.aspects[signal], 0);
+
+    state.routes[0].kind = Preferred;
+    refresh_aspects_if_changed(&bench.graph, &mut state, &mut cache);
+    assert_eq!(state.aspects[signal], 3);
+
+    state.routes[0].kind = Auto;
+    refresh_aspects_if_changed(&bench.graph, &mut state, &mut cache);
+    assert_eq!(state.aspects[signal], 0);
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! What every signal shows.
 //!
-//! why: every aspect is recomputed each step. RailOS updates them incrementally;
-//! recomputing is correct by construction and cheap on a hand-built railway.
+//! why: aspects are always worked out from scratch, and only when something they
+//! go by has changed. RailOS updates them incrementally; recomputing from
+//! scratch is correct by construction and cheap on a hand-built railway.
 //! A signal clears only along a set route, one step better than the next signal
 //! ahead, and stays red while a train or a crossing that is not down stands between,
 //! or until it is repaired if it has failed.
@@ -17,7 +18,7 @@ use crate::graph::{
 };
 use crate::occupancy::{holder_of, train_keys};
 use crate::routes::beyond_route;
-use crate::types::{Departure, Route, RouteKind, SimState};
+use crate::types::{BarrierState, Departure, Route, RouteKind, SimState};
 
 pub const RED: i32 = 0;
 const GREEN: i32 = 3;
@@ -95,6 +96,13 @@ pub fn record_departure(graph: &RailGraph, state: &mut SimState, seg: Seg, speed
     });
 }
 
+fn stages_cleared(time: f64, departure: &Departure) -> u8 {
+    departure
+        .clears_at
+        .iter()
+        .fold(0, |count, &at| count + u8::from(time >= at))
+}
+
 /// why: what the last signal steps up from, so blocked until the train is
 /// clear of the first signal beyond the exit. Only automatic routes wait, as in
 /// RailOS. A preferred or unrestricted route is the signaller's own decision.
@@ -102,8 +110,7 @@ fn beyond_exit(state: &SimState, route: &Route, exit: NodeId) -> i32 {
     let departure = state.departures.iter().find(|d| d.exit == exit);
     match departure {
         Some(departure) if route.kind == RouteKind::Auto => {
-            let cleared = departure.clears_at.iter().filter(|&&at| state.time >= at);
-            cleared.fold(BLOCKED, |stage, _| stage + 1)
+            BLOCKED + i32::from(stages_cleared(state.time, departure))
         }
         _ => GREEN,
     }
@@ -199,6 +206,158 @@ fn step_up(
         *shown = aspect;
     }
     moved
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RouteInput {
+    id: String,
+    kind: RouteKind,
+    len: usize,
+    first: Option<Seg>,
+    last: Option<Seg>,
+}
+
+impl RouteInput {
+    fn same(&self, route: &Route) -> bool {
+        self.id == route.id
+            && self.kind == route.kind
+            && self.len == route.segs.len()
+            && self.first == route.segs.first().copied()
+            && self.last == route.segs.last().copied()
+    }
+
+    fn set_from(&mut self, route: &Route) {
+        self.id.clone_from(&route.id);
+        self.kind = route.kind;
+        self.len = route.segs.len();
+        self.first = route.segs.first().copied();
+        self.last = route.segs.last().copied();
+    }
+
+    fn of(route: &Route) -> Self {
+        Self {
+            id: route.id.clone(),
+            kind: route.kind,
+            len: route.segs.len(),
+            first: route.segs.first().copied(),
+            last: route.segs.last().copied(),
+        }
+    }
+}
+
+/// Everything `compute_aspects` reads from `SimState`, kept off the state so a
+/// resumed session works its aspects out afresh.
+///
+/// why: points are left out, because a signal has one way through and a route
+/// ends short of any other cell at red. A route keeps its id while losing cells
+/// from its ends (and its length changes if cut), so its ends and length say
+/// which are left.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AspectInputs {
+    train_segs: Vec<Seg>,
+    routes: Vec<RouteInput>,
+    crossings_down: Vec<bool>,
+    failures: Vec<NodeId>,
+    departures: Vec<(NodeId, u8)>,
+}
+
+impl AspectInputs {
+    pub fn of(state: &SimState) -> Self {
+        let mut inputs = Self::default();
+        inputs.update(state);
+        inputs
+    }
+
+    /// True when `state` would give the same inputs as last saved.
+    pub fn matches(&self, state: &SimState) -> bool {
+        let train_segs = state
+            .trains
+            .iter()
+            .flat_map(|train| train.segs.iter().copied());
+        let crossings_down = state
+            .crossings
+            .iter()
+            .map(|crossing| crossing.barriers == BarrierState::Down);
+        let failures = state.failures.iter().map(|failure| failure.node);
+        let departures = state
+            .departures
+            .iter()
+            .map(|departure| (departure.exit, stages_cleared(state.time, departure)));
+
+        train_segs.eq(self.train_segs.iter().copied())
+            && self.routes.len() == state.routes.len()
+            && self
+                .routes
+                .iter()
+                .zip(&state.routes)
+                .all(|(last, route)| last.same(route))
+            && crossings_down.eq(self.crossings_down.iter().copied())
+            && failures.eq(self.failures.iter().copied())
+            && departures.eq(self.departures.iter().copied())
+    }
+
+    /// Reuses existing buffers to record the current inputs from `state`.
+    pub fn update(&mut self, state: &SimState) {
+        self.train_segs.clear();
+        self.train_segs.extend(
+            state
+                .trains
+                .iter()
+                .flat_map(|train| train.segs.iter().copied()),
+        );
+
+        for (slot, route) in self.routes.iter_mut().zip(&state.routes) {
+            slot.set_from(route);
+        }
+        if state.routes.len() < self.routes.len() {
+            self.routes.truncate(state.routes.len());
+        } else {
+            self.routes.extend(
+                state
+                    .routes
+                    .iter()
+                    .skip(self.routes.len())
+                    .map(RouteInput::of),
+            );
+        }
+
+        self.crossings_down.clear();
+        self.crossings_down.extend(
+            state
+                .crossings
+                .iter()
+                .map(|c| c.barriers == BarrierState::Down),
+        );
+
+        self.failures.clear();
+        self.failures.extend(state.failures.iter().map(|f| f.node));
+
+        self.departures.clear();
+        self.departures.extend(
+            state
+                .departures
+                .iter()
+                .map(|d| (d.exit, stages_cleared(state.time, d))),
+        );
+    }
+}
+
+/// Works every signal out again from where the trains are, unless nothing it
+/// goes by has changed since `last`.
+pub fn refresh_aspects_if_changed(
+    graph: &RailGraph,
+    state: &mut SimState,
+    last: &mut Option<AspectInputs>,
+) {
+    if let Some(inputs) = last {
+        if inputs.matches(state) {
+            return;
+        }
+        inputs.update(state);
+    } else {
+        *last = Some(AspectInputs::of(state));
+    }
+    refresh_aspects(graph, state);
 }
 
 /// Works every signal out again from where the trains are.
