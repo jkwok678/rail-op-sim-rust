@@ -85,7 +85,7 @@ fn menu(item: &str) -> String {
 fn hold_text(session: &OperateSession<'_>, is_mac: bool) -> String {
     if session.view.is_some_and(|v| !v.routes.is_empty()) {
         return format!(
-            "Signal 1 must stay red for this one. Turn on Cancel ({}), right-click where the route starts, then turn Cancel off.",
+            "Signal 1 must stay red for this one. Turn on Cancel ({}), click where the route starts, then turn Cancel off.",
             key(ShortcutId::RouteCancel, is_mac)
         );
     }

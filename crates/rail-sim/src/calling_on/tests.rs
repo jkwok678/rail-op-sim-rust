@@ -86,9 +86,8 @@ const APPROACH: &str = "-->-PPPP]";
 const BAY: [i32; 4] = [4, 5, 6, 7];
 
 impl Bench {
-    fn allowed(&mut self) -> bool {
-        refresh_calling_on_flags(&self.graph, &mut self.state, &self.services);
-        self.state.trains[WAITING].calling_on_allowed
+    fn allowed(&self) -> bool {
+        calling_on_matches(&self.graph, &self.state, &self.services).contains_key(&WAITING)
     }
 
     fn call(&mut self) -> CommandResult {
@@ -111,7 +110,7 @@ fn a_train_may_be_called_on_to_an_occupied_platform() {
     );
     assert_eq!(route.segs, [right(2), right(3), right(4)]);
     let called = &bench.state.trains[WAITING];
-    assert!(called.calling_on && !called.calling_on_allowed);
+    assert!(called.calling_on && !bench.allowed());
     assert_eq!(called.allowed_call_on_node, Some(NodeId(2)));
     assert!(!bench.call().ok);
 

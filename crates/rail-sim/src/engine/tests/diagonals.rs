@@ -130,7 +130,7 @@ fn offers_calling_on_only_while_nothing_holds_the_other_diagonal() {
     let mut s = session_with(&map, services);
     run(&mut s);
     s.advance(60.0);
-    let allowed = |s: &Session| s.state().trains.iter().any(|t| t.calling_on_allowed);
+    let allowed = |s: &Session| s.view().trains.iter().any(|t| t.calling_on_allowed);
     assert!(allowed(&s));
 
     set_line(&mut s, FALLING);

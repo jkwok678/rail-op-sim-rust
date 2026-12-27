@@ -135,7 +135,7 @@ pub(super) fn key(id: ShortcutId, is_mac: bool) -> String {
     id.shortcut().display(is_mac)
 }
 
-/// why: signals do not answer a left click while Cancel is on.
+/// why: while Cancel is on, a click on a signal cancels instead of setting a route.
 pub fn cancel_off_first(cancel_armed: bool, is_mac: bool) -> String {
     if cancel_armed {
         format!(
@@ -153,7 +153,7 @@ fn route_in_text(session: &OperateSession<'_>, is_mac: bool) -> String {
         .is_some_and(|v| route_xs(v).any(|gx| (SIGNAL_1..SIGNAL_2).contains(&gx)));
     if in_the_way {
         return format!(
-            "That route does not go from Signal 1 to Signal 2. Turn on Cancel ({}), right-click where the route starts, then turn Cancel off and try again.",
+            "That route does not go from Signal 1 to Signal 2. Turn on Cancel ({}), click where the route starts, then turn Cancel off and try again.",
             key(ShortcutId::RouteCancel, is_mac)
         );
     }
@@ -203,10 +203,10 @@ fn cancel_text(session: &OperateSession<'_>, is_mac: bool) -> String {
         _ => "the start of the route",
     };
     if session.cancel_armed {
-        format!("Now right-click {at}. The route goes, and the signal turns red.")
+        format!("Now click {at}. The route goes, and the signal turns red.")
     } else {
         format!(
-            "Now take a route away: press Cancel ({}), then right-click {at}.",
+            "Now take a route away: press Cancel ({}), then click {at}.",
             key(ShortcutId::RouteCancel, is_mac)
         )
     }

@@ -138,7 +138,7 @@ fn route_hint(state: RouteState) -> &'static str {
     if state.call_on_armed {
         "Click the stop signal to call the waiting train on."
     } else if state.cancel_armed {
-        "Right-click a route's start to cancel it, or a signal on it to cut it there."
+        "Click a route's start to cancel it, or a signal on it to cut it there."
     } else if state.route_started {
         "Click a signal, buffers or exit to end the route, or track to route it through — right-click to abandon."
     } else {

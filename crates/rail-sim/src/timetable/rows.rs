@@ -1,10 +1,13 @@
 //! A train's timetable in words.
 
 use rail_core::js;
-use rail_core::timetable::{Action, SimTime, Stop, action_location, action_time, format_sim_time};
+use rail_core::timetable::{
+    Action, ServiceRef, SimTime, Stop, action_location, action_time, format_sim_time, repeat_offset,
+};
 
 use super::working::{actions_of, offset_of};
 use crate::context::Reader;
+use crate::service_index::ServiceIndex;
 use crate::types::{
     Train, TrainStatus, TrainTimetableEntry, TrainTimetableRow, TrainTimetableSplit,
     TrainTimetableState,
@@ -147,13 +150,25 @@ fn action_row(action: &Action, offset: f64) -> TrainTimetableRow {
 }
 
 /// why: formatted once, with the repeat offset already applied, because a working's booked rows do not change.
-pub fn train_timetable_rows(reader: Reader<'_>, train: &Train) -> Vec<TrainTimetableRow> {
-    let w = &train.working;
-    let offset = offset_of(reader.services, w);
-    actions_of(reader.services, w)
+pub fn working_timetable_rows(
+    services: &ServiceIndex,
+    service: &ServiceRef,
+    repeat: i64,
+) -> Vec<TrainTimetableRow> {
+    let Some(service) = services.get(service) else {
+        return Vec::new();
+    };
+    let offset = repeat_offset(service, repeat);
+    service
+        .actions
         .iter()
         .map(|action| action_row(action, offset))
         .collect()
+}
+
+pub fn train_timetable_rows(reader: Reader<'_>, train: &Train) -> Vec<TrainTimetableRow> {
+    let w = &train.working;
+    working_timetable_rows(reader.services, &w.service, w.repeat)
 }
 
 /// why: a finished working marks every remaining step done. A live train's

@@ -17,11 +17,14 @@ mod working;
 pub use arrivals::{arrive_at, on_enter_location, on_left_railway, on_stopped};
 pub use dispatch::{
     Entrant, NewTrainStart, dispatch_due, expand_runs, next_entrants, next_exit_arrivals, run_due,
-    starting_under_signaller, train_for_run,
+    starting_under_signaller, train_for_run, upcoming_trains,
 };
 pub use dwelling::{Departure, expected_departure, work_dwelling};
 pub use joins::merge_train_into;
 pub use places::reverse;
-pub use rows::{next_action_text, timetable_entries, timetable_step_state, train_timetable_rows};
+pub use rows::{
+    next_action_text, timetable_entries, timetable_step_state, train_timetable_rows,
+    working_timetable_rows,
+};
 pub use shuttles::{NewService, ServiceHandover, become_service, handover_target};
 pub use working::{NextStop, actions_of, has_arrived, is_command, next_stop, stop_target};

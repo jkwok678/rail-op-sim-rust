@@ -6,6 +6,7 @@ use rail_core::timetable::{
 };
 use rail_core::track::TrackKind;
 
+use super::rows::working_timetable_rows;
 use super::working::warning_mark;
 use crate::context::{Reader, RunnerContext};
 use crate::graph::{RailGraph, Seg, node_at, occ_key_of, place_name};
@@ -19,7 +20,7 @@ use crate::types::{
     Route, RunStatus, ServiceRun, SignallerOrder, SimState, Train, TrainControl, TrainId,
     TrainStatus, TrainWorking, WaitReason,
 };
-use crate::view_types::ExitArrivalView;
+use crate::view_types::{ExitArrivalView, UpcomingTrainView};
 
 /// The first action of a service that creates its train.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -123,36 +124,74 @@ pub struct Entrant<'a> {
     pub due: SimTime,
 }
 
+/// why: `None` once a run has started, and for one whose service creates no train.
+fn pending_entrant<'a>(reader: Reader<'a>, run: &'a ServiceRun) -> Option<Entrant<'a>> {
+    if run.status != RunStatus::Pending {
+        return None;
+    }
+    let service = reader.services.get(&run.service)?;
+    let start = NewTrainStart::of(service)?;
+    let due = start.time + repeat_offset(service, run.repeat);
+    Some(Entrant {
+        run,
+        service,
+        start,
+        due,
+    })
+}
+
 /// why: a run that is due but still pending is held because its entry is occupied, and stays the next one in.
 pub fn next_entrants<'a>(reader: Reader<'a>) -> Vec<Entrant<'a>> {
     let mut next: IndexMap<Cell, Entrant<'a>> = IndexMap::new();
     for run in &reader.state.runs {
-        if run.status != RunStatus::Pending {
-            continue;
-        }
-        let Some(service) = reader.services.get(&run.service) else {
+        let Some(entrant) = pending_entrant(reader, run) else {
             continue;
         };
-        let Some(start) = NewTrainStart::of(service) else {
-            continue;
-        };
-        let rear = node_at(reader.graph, start.rear);
+        let rear = node_at(reader.graph, entrant.start.rear);
         if !rear.is_some_and(|rear| reader.graph[rear].kind == TrackKind::Exit) {
             continue;
         }
-        let due = start.time + repeat_offset(service, run.repeat);
-        if next.get(&start.rear).is_some_and(|now| now.due <= due) {
+        if next
+            .get(&entrant.start.rear)
+            .is_some_and(|now| now.due <= entrant.due)
+        {
             continue;
         }
-        let entrant = Entrant {
-            run,
-            service,
-            start,
-            due,
-        };
-        next.insert(start.rear, entrant);
+        next.insert(entrant.start.rear, entrant);
     }
     next.into_values().collect()
+}
+
+/// why: as many as the operate panel has room for without a scroll bar of their own.
+const UPCOMING_LIMIT: usize = 8;
+
+pub fn upcoming_trains(reader: Reader<'_>) -> Vec<UpcomingTrainView> {
+    let mut entrants: Vec<Entrant<'_>> = reader
+        .state
+        .runs
+        .iter()
+        .filter_map(|run| pending_entrant(reader, run))
+        .collect();
+    entrants.sort_by(|a, b| a.due.total_cmp(&b.due));
+    entrants
+        .into_iter()
+        .filter_map(|entrant| {
+            let rear = node_at(reader.graph, entrant.start.rear)?;
+            Some((entrant, &reader.graph[rear]))
+        })
+        .take(UPCOMING_LIMIT)
+        .map(|(entrant, rear)| UpcomingTrainView {
+            service_ref: entrant.run.service.clone(),
+            repeat: entrant.run.repeat,
+            headcode: repeat_headcode(entrant.service, entrant.run.repeat),
+            description: entrant.service.description.clone().unwrap_or_default(),
+            due: entrant.due,
+            gx: entrant.start.rear.gx,
+            gy: entrant.start.rear.gy,
+            from: place_name(rear),
+            rows: working_timetable_rows(reader.services, &entrant.run.service, entrant.run.repeat),
+        })
+        .collect()
 }
 
 pub fn next_exit_arrivals(entrants: &[Entrant<'_>]) -> Vec<ExitArrivalView> {

@@ -139,3 +139,22 @@ fn a_snapshot_of_another_railway_is_refused() {
     let refused = Engine::new(options(&other, Some(fresh().snapshot()))).err();
     assert_eq!(refused, Some(InvalidSnapshotError::DifferentRailway));
 }
+
+#[test]
+fn drops_calling_on_allowed_from_an_older_saved_train() {
+    let mut first = started();
+    first.advance(90.0);
+    let mut saved = serde_json::to_value(first.snapshot()).unwrap();
+    saved["state"]["trains"][0]["callingOnAllowed"] = serde_json::Value::Bool(true);
+    let parsed = parse_engine_snapshot(saved).unwrap();
+    let roundtrip = serde_json::to_value(&parsed).unwrap();
+    assert!(
+        roundtrip["state"]["trains"][0]
+            .as_object()
+            .unwrap()
+            .get("callingOnAllowed")
+            .is_none()
+    );
+    let resumed = resumed(parsed);
+    assert_eq!(resumed.state().trains.len(), 1);
+}

@@ -192,6 +192,7 @@ fn sends_a_route_its_signals_and_its_crossing_as_a_train_runs_through() {
         "routes",
         "scoring",
         "signals",
+        "upcoming",
     ]);
     expected.sort();
     assert_eq!(changed, expected);

@@ -1,6 +1,5 @@
 //! One step of the clock.
 
-use crate::calling_on::refresh_calling_on_flags;
 use crate::clock::SIM_DT;
 use crate::context::RunnerContext;
 use crate::crossings::work_crossings;
@@ -53,5 +52,4 @@ pub fn step(ctx: &mut RunnerContext<'_>) {
         handle_move_event(ctx, event);
     }
     refresh_aspects_if_changed(graph, ctx.state, ctx.aspect_inputs);
-    refresh_calling_on_flags(graph, ctx.state, ctx.services);
 }

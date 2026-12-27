@@ -74,10 +74,10 @@ pub enum OperateIntent {
 
 pub fn resolve_operate_click(state: &OperateInputState<'_>, click: &OperateClick) -> OperateIntent {
     let at = click.cell;
+    if state.cancel_armed {
+        return OperateIntent::CancelRoute { at };
+    }
     if click.button == ClickButton::Right {
-        if state.cancel_armed {
-            return OperateIntent::CancelRoute { at };
-        }
         if state.route_start.is_some() {
             return OperateIntent::AbandonRoute;
         }
@@ -89,9 +89,6 @@ pub fn resolve_operate_click(state: &OperateInputState<'_>, click: &OperateClick
             },
             None => OperateIntent::None,
         };
-    }
-    if state.cancel_armed {
-        return OperateIntent::None;
     }
     if state.call_on_armed {
         return OperateIntent::CallOn { at };

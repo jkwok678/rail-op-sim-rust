@@ -161,6 +161,17 @@ fn the_free_track_ahead_is_locked_even_where_a_route_covers_part_of_it() {
 }
 
 #[test]
+fn is_allowed_only_over_a_route_set_the_same_way() {
+    for (from, to, allowed) in [(3, 4, true), (4, 3, false)] {
+        let mut s = waiting(&points_ahead(), 9);
+        s.set_route(from, to, RouteKind::Unrestricted);
+        s.advance(10.0);
+        assert_eq!(second_view(&s).calling_on_allowed, allowed);
+        assert_eq!(s.handle(CallOn { at: cell(2, 0) }).ok, allowed);
+    }
+}
+
+#[test]
 fn the_train_runs_on_when_the_calling_on_route_is_cancelled() {
     let mut s = waiting(&points_ahead(), 9);
     call_on(&mut s);

@@ -1,13 +1,13 @@
 //! What the page shows: small, plain data worked out from the state.
 
 use rail_core::enums::{SignalType, StraightType, SwitchType};
-use rail_core::timetable::{Cell, SimTime};
+use rail_core::timetable::{Cell, ServiceRef, SimTime};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::disruptions::{DisruptionLevel, FailureKind, RepairBand};
 use crate::types::{
     BarrierState, Counters, RouteKind, RunState, ScoringBasis, SignallerOrder, SimMessage, TrainId,
-    TrainStatus, WaitReason,
+    TrainStatus, TrainTimetableRow, WaitReason,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -87,6 +87,23 @@ pub struct ExitArrivalView {
     pub headcode: String,
     pub description: String,
     pub due: SimTime,
+}
+
+/// why: a run still to start, from anywhere on the railway, so more than one can share an entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingTrainView {
+    #[serde(rename = "ref")]
+    pub service_ref: ServiceRef,
+    pub repeat: i64,
+    pub headcode: String,
+    pub description: String,
+    pub due: SimTime,
+    /// why: where the rear starts, to show on the map.
+    pub gx: i32,
+    pub gy: i32,
+    pub from: String,
+    pub rows: Vec<TrainTimetableRow>,
 }
 
 /// When an action is due. Written as `"now"` or a number.
@@ -241,6 +258,8 @@ pub struct SimView {
     pub trains: Vec<TrainView>,
     pub arrivals: Vec<ExitArrivalView>,
     /// why: soonest first.
+    pub upcoming: Vec<UpcomingTrainView>,
+    /// why: soonest first.
     pub actions_due: Vec<ActionDueView>,
     pub counters: Counters,
     pub scoring: ScoringBasis,
@@ -275,6 +294,8 @@ pub struct SimViewChanges {
     pub pending_route: Option<Option<PendingRouteView>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arrivals: Option<Vec<ExitArrivalView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upcoming: Option<Vec<UpcomingTrainView>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions_due: Option<Vec<ActionDueView>>,
     #[serde(skip_serializing_if = "Option::is_none")]

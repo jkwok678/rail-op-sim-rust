@@ -191,7 +191,7 @@ fn missed_stop(progress: &PassProgress, view: Option<&SimView>) -> bool {
 
 fn cancel_advice(is_mac: bool) -> String {
     format!(
-        "Turn on Cancel ({}), right-click where the route starts, then turn Cancel off and try again.",
+        "Turn on Cancel ({}), click where the route starts, then turn Cancel off and try again.",
         key(ShortcutId::RouteCancel, is_mac)
     )
 }

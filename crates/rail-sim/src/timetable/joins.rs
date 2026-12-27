@@ -224,7 +224,6 @@ pub fn merge_train_into(ctx: &mut RunnerContext<'_>, into: TrainId, absorbed: Tr
 
     let other = &mut state.trains[absorbed];
     other.calling_on = false;
-    other.calling_on_allowed = false;
     other.working.done = true;
     other.status = TrainStatus::Finished;
     other.speed = 0.0;

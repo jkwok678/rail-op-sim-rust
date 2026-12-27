@@ -1,9 +1,8 @@
 //! Calling a train on past a red signal to an occupied platform.
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use rail_core::timetable::{Action, Cell};
 use rail_core::track::TrackKind;
 
@@ -39,9 +38,15 @@ const fn is_allowed_when_facing(action: &Action) -> bool {
     )
 }
 
-struct CallingOnMatch {
-    signal_node: NodeId,
-    route_segs: Vec<Seg>,
+pub struct CallingOnMatch {
+    pub signal_node: NodeId,
+    pub route_segs: Vec<Seg>,
+}
+
+struct HeldAtRed<'a> {
+    train: &'a Train,
+    first_ahead: Seg,
+    stops: BTreeSet<&'a str>,
 }
 
 fn upcoming_stops_before_reversal<'a>(
@@ -112,7 +117,7 @@ fn can_accept_blocking_train(
 
 /// The track that routes hold, by rail.
 ///
-/// why: every train that waits asks about each cell ahead of it, on every step.
+/// why: gathered once for every train held at a red, because a busy railway has many of both.
 struct RoutedTrack<'a> {
     /// why: as `route_keys`, which counts routes being set and locked ones too.
     held: Held<&'a Route>,
@@ -220,17 +225,15 @@ fn walk_calling_on_route(
     state: &SimState,
     services: &ServiceIndex,
     routed: &RoutedTrack<'_>,
-    train: &Train,
-    first_ahead: Seg,
-    stops: &BTreeSet<&str>,
+    at: &HeldAtRed<'_>,
 ) -> Option<Vec<Seg>> {
-    let lead = train.segs.last()?;
+    let lead = at.train.segs.last()?;
     let lead_station = graph[lead.node].location.as_deref();
-    let others = train_occupancy_map(graph, &state.trains, train.id);
+    let others = train_occupancy_map(graph, &state.trains, at.train.id);
     let mut seen = IndexSet::new();
     let mut path: Vec<Seg> = Vec::new();
 
-    let mut ahead = Some(first_ahead);
+    let mut ahead = Some(at.first_ahead);
     let mut distance = 0.0;
     let mut platform_index: Option<usize> = None;
 
@@ -262,7 +265,8 @@ fn walk_calling_on_route(
         ) {
             return None;
         }
-        if platform_index.is_none() && is_target_platform_cell(graph, cur, lead_station, stops) {
+        if platform_index.is_none() && is_target_platform_cell(graph, cur, lead_station, &at.stops)
+        {
             platform_index = Some(path.len());
         }
 
@@ -275,13 +279,12 @@ fn walk_calling_on_route(
     None
 }
 
-fn calling_on_check<'a>(
+fn held_at_red<'a>(
     graph: &RailGraph,
-    state: &'a SimState,
-    services: &ServiceIndex,
-    routed: &OnceCell<RoutedTrack<'a>>,
-    train: &Train,
-) -> Option<CallingOnMatch> {
+    state: &SimState,
+    services: &'a ServiceIndex,
+    train: &'a Train,
+) -> Option<HeldAtRed<'a>> {
     if !is_eligible_for_calling_on(state, train) {
         return None;
     }
@@ -290,18 +293,10 @@ fn calling_on_check<'a>(
         return None;
     }
     let first_ahead = protecting_red_signal(graph, state, *train.segs.last()?)?;
-    let routed = routed.get_or_init(|| RoutedTrack::new(graph, state));
-    Some(CallingOnMatch {
-        signal_node: first_ahead.node,
-        route_segs: walk_calling_on_route(
-            graph,
-            state,
-            services,
-            routed,
-            train,
-            first_ahead,
-            &stops,
-        )?,
+    Some(HeldAtRed {
+        train,
+        first_ahead,
+        stops,
     })
 }
 
@@ -313,17 +308,35 @@ fn free_runs(segs: &[Seg], held: impl Fn(Seg) -> bool) -> Vec<Vec<Seg>> {
         .collect()
 }
 
-pub fn refresh_calling_on_flags(graph: &RailGraph, state: &mut SimState, services: &ServiceIndex) {
-    // why: made for the first train that needs it, as on most steps none does.
-    let routed = OnceCell::new();
-    let allowed: Vec<bool> = state
+/// why: which trains may be called on, and where to. Nothing in a step goes by
+/// it, so it is worked out when a view or the signaller asks, and never stored.
+pub fn calling_on_matches(
+    graph: &RailGraph,
+    state: &SimState,
+    services: &ServiceIndex,
+) -> IndexMap<TrainId, CallingOnMatch> {
+    let mut matches = IndexMap::new();
+    let held: Vec<HeldAtRed<'_>> = state
         .trains
         .iter()
-        .map(|train| calling_on_check(graph, state, services, &routed, train).is_some())
+        .filter_map(|train| held_at_red(graph, state, services, train))
         .collect();
-    for (train, allowed) in state.trains.iter_mut().zip(allowed) {
-        train.calling_on_allowed = allowed;
+    if held.is_empty() {
+        return matches;
     }
+    let routed = RoutedTrack::new(graph, state);
+    for at in &held {
+        if let Some(route_segs) = walk_calling_on_route(graph, state, services, &routed, at) {
+            matches.insert(
+                at.train.id,
+                CallingOnMatch {
+                    signal_node: at.first_ahead.node,
+                    route_segs,
+                },
+            );
+        }
+    }
+    matches
 }
 
 pub fn clear_calling_on_signal(state: &mut SimState, node: NodeId) {
@@ -334,7 +347,6 @@ pub fn clear_calling_on_signal(state: &mut SimState, node: NodeId) {
 pub fn end_calling_on(state: &mut SimState, train: TrainId) {
     let train = &mut state.trains[train];
     train.calling_on = false;
-    train.calling_on_allowed = false;
     if let Some(node) = train.allowed_call_on_node.take() {
         clear_calling_on_signal(state, node);
     }
@@ -374,11 +386,10 @@ pub fn call_on(
     let Some(signal_node) = signal else {
         return CommandResult::refused("There is no signal there.");
     };
-    let routed = OnceCell::new();
-    let called = state.trains.iter().find_map(|train| {
-        let found = calling_on_check(graph, state, services, &routed, train)?;
-        (found.signal_node == signal_node).then_some((train.id, found.route_segs))
-    });
+    let called = calling_on_matches(graph, state, services)
+        .into_iter()
+        .find(|(_, found)| found.signal_node == signal_node)
+        .map(|(id, found)| (id, found.route_segs));
     let Some((id, route_segs)) = called else {
         return CommandResult::refused("No train can be called on at that signal.");
     };
@@ -388,7 +399,6 @@ pub fn call_on(
     }
     let train = &mut state.trains[id];
     train.calling_on = true;
-    train.calling_on_allowed = false;
     train.allowed_call_on_node = Some(signal_node);
 
     // why: a route already holding part of the path keeps it; each free stretch left over gets its own route, so every cell to the platform is locked.

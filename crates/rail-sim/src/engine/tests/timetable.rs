@@ -16,7 +16,7 @@ use crate::types::TrainTimetableState::{Done, Next, Upcoming};
 use crate::types::{
     CommandResult, RouteKind, RunStatus, ServiceRun, SimCommand, TrainId, TrainTimetableRow,
 };
-use crate::view_types::ExitArrivalView;
+use crate::view_types::{ExitArrivalView, UpcomingTrainView};
 
 const HOUR: f64 = 3600.0;
 
@@ -457,6 +457,115 @@ fn arrivals_move_on_to_the_next_repeat_once_a_train_has_entered() {
     assert_eq!(s.view().arrivals, [arrival(0, "1A03", "", "06:15")]);
     s.advance(1200.0);
     assert!(s.view().arrivals.is_empty());
+}
+
+#[test]
+fn upcoming_lists_every_run_still_to_start_soonest_first_with_its_origin() {
+    let stopper = Service {
+        description: some("Stopper"),
+        ..service("1A01", vec![start("06:05", 0, 1)])
+    };
+    let services = vec![
+        service("2B10", vec![start("06:20", 0, 1), finish_exit("06:30", 6)]),
+        stopper,
+        // why: a second train at the same entry is listed too.
+        service("1A09", vec![start("06:10", 0, 1)]),
+        // why: a start inside the railway is listed, under its place's name.
+        service("5D01", vec![start("06:01", 2, 3)]),
+    ];
+    let s = session_with(&two_stations(), timetable(services));
+    let upcoming = s.view().upcoming;
+    let names: Vec<(&str, &str)> = upcoming
+        .iter()
+        .map(|u| (u.headcode.as_str(), u.from.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("5D01", "Ashfield"),
+            ("1A01", "(0, 0)"),
+            ("1A09", "(0, 0)"),
+            ("2B10", "(0, 0)"),
+        ]
+    );
+    assert_eq!(
+        upcoming[1],
+        UpcomingTrainView {
+            service_ref: "1A01".to_owned(),
+            repeat: 0,
+            headcode: "1A01".to_owned(),
+            description: "Stopper".to_owned(),
+            due: t("06:05"),
+            gx: 0,
+            gy: 0,
+            from: "(0, 0)".to_owned(),
+            rows: vec![TrainTimetableRow {
+                time: Some("06:05".to_owned()),
+                label: "start".to_owned(),
+                split: None,
+            }],
+        }
+    );
+}
+
+#[test]
+fn upcoming_lists_each_repeat_with_its_own_headcode_and_times() {
+    let services = vec![repeated(
+        service("1A01", vec![start("06:05", 0, 1), finish_exit("06:09", 6)]),
+        10.0,
+        2,
+        1,
+    )];
+    let s = session_with(&two_stations(), timetable(services));
+    let second = &s.view().upcoming[1];
+    assert_eq!(second.repeat, 1);
+    assert_eq!(second.headcode, "1A03");
+    assert_eq!(second.due, t("06:15"));
+    assert_eq!(
+        second.rows,
+        [
+            TrainTimetableRow {
+                time: Some("06:15".to_owned()),
+                label: "start".to_owned(),
+                split: None,
+            },
+            TrainTimetableRow {
+                time: Some("06:19".to_owned()),
+                label: "exit".to_owned(),
+                split: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn upcoming_keeps_only_the_soonest_eight() {
+    let services = vec![repeated(
+        service("1A01", vec![start("06:05", 0, 1)]),
+        1.0,
+        1,
+        30,
+    )];
+    let s = session_with(&two_stations(), timetable(services));
+    let repeats: Vec<i64> = s.view().upcoming.iter().map(|u| u.repeat).collect();
+    assert_eq!(repeats, (0..8).collect::<Vec<_>>());
+}
+
+#[test]
+fn upcoming_is_sent_when_a_run_starts_and_not_on_other_steps() {
+    let services = vec![
+        service("1A01", vec![start("06:05", 0, 1)]),
+        service("1A09", vec![start("06:20", 0, 1)]),
+    ];
+    let mut s = running_with(&two_stations(), services);
+    s.advance(60.0);
+    assert!(s.drain_changes().upcoming.is_none());
+    s.advance(5.0 * 60.0);
+    let sent = s.drain_changes().upcoming.unwrap();
+    let headcodes: Vec<&str> = sent.iter().map(|u| u.headcode.as_str()).collect();
+    assert_eq!(headcodes, ["1A09"]);
+    s.advance(1.0);
+    assert!(s.drain_changes().upcoming.is_none());
 }
 
 #[test]
