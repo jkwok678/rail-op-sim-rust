@@ -23,6 +23,8 @@ pub struct RunnerContext<'a> {
     pub plain_track: &'a [NodeId],
     /// why: kept off the state, so a resumed session works its aspects out afresh.
     pub aspect_inputs: &'a mut Option<AspectInputs>,
+    /// why: kept off the state, so a resumed session builds each run's due time afresh.
+    pub run_due: &'a [SimTime],
 }
 
 /// The session as something that only asks about it sees it.

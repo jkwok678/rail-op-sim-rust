@@ -16,7 +16,7 @@ mod working;
 
 pub use arrivals::{arrive_at, on_enter_location, on_left_railway, on_stopped};
 pub use dispatch::{
-    Entrant, NewTrainStart, dispatch_due, expand_runs, next_entrants, next_exit_arrivals,
+    Entrant, NewTrainStart, dispatch_due, expand_runs, next_entrants, next_exit_arrivals, run_due,
     starting_under_signaller, train_for_run,
 };
 pub use dwelling::{Departure, expected_departure, work_dwelling};

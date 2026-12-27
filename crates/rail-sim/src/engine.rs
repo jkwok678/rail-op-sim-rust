@@ -9,7 +9,7 @@ mod step;
 
 use indexmap::IndexMap;
 use rail_core::map::RailMap;
-use rail_core::timetable::{ServiceRef, Timetable};
+use rail_core::timetable::{ServiceRef, SimTime, Timetable};
 
 use crate::chances::{Chances, RAILOS_CHANCES};
 use crate::clock::SIM_DT;
@@ -28,7 +28,7 @@ use crate::snapshot::{
     EngineSnapshot, InvalidSnapshotError, SNAPSHOT_LOG_LIMIT, check_snapshot_fits, take_snapshot,
 };
 use crate::speed_restrictions::plain_track_of;
-use crate::timetable::{expand_runs, train_timetable_rows};
+use crate::timetable::{expand_runs, run_due, train_timetable_rows};
 use crate::types::{
     CommandResult, Counters, LogLine, MaxLateness, RunState, SimCommand, SimState, TrainId,
     TrainTimetableRow, Trains,
@@ -84,6 +84,8 @@ pub struct Engine {
     changes: ViewChangeTracker,
     /// why: kept off `SimState`, so a resumed session works its aspects out afresh.
     aspect_inputs: Option<AspectInputs>,
+    /// why: kept off `SimState`, so a resumed session builds each run's due time afresh.
+    run_due: Vec<SimTime>,
     drained: usize,
     version: u64,
     /// why: keyed by train, so a working whose rows have not changed is not sent again.
@@ -170,6 +172,7 @@ impl Engine {
         let changes = ViewChangeTracker::new(reader, max_lateness.update(&log.lines));
         Ok(Self {
             plain_track: plain_track_of(&graph),
+            run_due: run_due(&state.runs, &services),
             graph,
             timetable,
             services,
@@ -313,6 +316,7 @@ impl Engine {
             chances: &self.chances,
             plain_track: &self.plain_track,
             aspect_inputs: &mut self.aspect_inputs,
+            run_due: &self.run_due,
         }
     }
 
