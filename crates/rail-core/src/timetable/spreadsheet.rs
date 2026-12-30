@@ -7,7 +7,7 @@ use super::types::{Cell, Service, Timetable};
 use super::working_lines::{WorkingLine, working_lines};
 use super::workings::{Working, workings_of};
 use crate::csv::to_csv;
-use crate::js;
+use crate::numbers;
 
 /// why: as RailOS, which leaves out a figure of nought, and describes no train that has no description.
 fn train_text(service: &Service) -> String {
@@ -24,7 +24,7 @@ fn train_text(service: &Service) -> String {
     let mut text = description.to_owned();
     for (value, before, after) in figures {
         if value > 0.0 {
-            let whole = js::number_to_string(js::round(value));
+            let whole = numbers::to_text(value.round());
             text.push_str(&format!("; {before}{whole}{after}"));
         }
     }

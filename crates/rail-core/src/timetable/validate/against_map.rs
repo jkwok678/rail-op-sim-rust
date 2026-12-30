@@ -3,7 +3,6 @@
 use indexmap::IndexSet;
 
 use super::{At, IssueCode, IssueList, TimetableIssue, joins};
-use crate::js;
 use crate::map::RailMap;
 use crate::map::connectivity::{is_railway_complete, link_index_for_offset};
 use crate::timetable::locations::{location_names, track_at_cell};
@@ -71,7 +70,7 @@ fn validate_action_against_map(
 }
 
 fn check_location(known: &IndexSet<String>, location: &str, at: At<'_>, out: &mut IssueList) {
-    if !known.contains(js::trim(location)) {
+    if !known.contains(location.trim()) {
         out.error(
             IssueCode::UnknownLocation,
             format!("There is nowhere called \"{location}\" on this railway."),

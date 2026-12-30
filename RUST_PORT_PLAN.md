@@ -111,7 +111,7 @@ These are the places where a natural translation gives a different answer.
 |---|---|
 | `Map` and `Set` keep insertion order | `IndexMap` and `IndexSet`. The standard `HashMap` is banned in `rail-core` and `rail-sim` by a lint, as its order changes from run to run |
 | `Math.log` in `delays.ts`, `Math.exp` in `score.ts` | The `libm` crate, not the standard library |
-| `Math.round` rounds halves up | `(x + 0.5).floor()` with a test for the edge cases. Rust's `round` goes away from zero, and a train's delay can be negative |
+| `Math.round` rounds halves up | `f64::round`, which differs only for negative halves. An exact match there was given up |
 | `Math.fround` in `score.ts` | Through `f32` and back |
 | `x ** 2` | `x * x`. Never `mul_add` |
 | `sort` is stable | `sort_by`, never `sort_unstable_by` |

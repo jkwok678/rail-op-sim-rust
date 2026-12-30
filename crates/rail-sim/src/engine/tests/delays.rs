@@ -167,7 +167,7 @@ fn go_with_the_train_into_its_next_service() {
     let train = s.train(TRAIN);
     let delay = train.delay_s;
     let late = train.working.release_at.unwrap() - t("06:05");
-    assert_eq!(delay, rail_core::js::round(late));
+    assert_eq!(delay, late.round());
     assert!(delay > 40.0 * 60.0);
     assert!(delay < had);
     run_on(&mut s, 600.0);

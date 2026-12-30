@@ -7,7 +7,7 @@
 
 use std::cmp::Ordering;
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{SimTime, Stop, repeat_headcode};
 
 use crate::context::Reader;
@@ -118,7 +118,7 @@ fn seconds_to_act(outlook: &Outlook<'_>, train: &Train) -> Option<f64> {
         if train.wait == Some(WaitReason::Train) {
             return None;
         }
-        from = js::max(time, leaves);
+        from = numbers::max(time, leaves);
     } else if matches!(train.wait, Some(WaitReason::Train | WaitReason::Buffers)) {
         return Some(0.0);
     }
@@ -133,7 +133,7 @@ fn seconds_to_enter_and_act(outlook: &Outlook<'_>, entrant: &Entrant<'_>) -> Opt
         start,
         due,
     } = entrant;
-    let from = js::max(*due, state.time);
+    let from = numbers::max(*due, state.time);
     let position = start_position(graph, &state.lies, start.rear, start.front)?;
     let spec = service.train.as_ref()?;
     let mut train = train_for_run(NOT_ENTERED, run, service, spec, from);
@@ -257,12 +257,12 @@ fn average_speed(train: &Train, run: &RunToRed<'_>) -> f64 {
     }
     let km = run.distance_m / 1000.0;
     let kmh = if run.calls.is_empty() {
-        60.0 + 44.0 * js::max(0.0, km).sqrt()
+        60.0 + 44.0 * numbers::max(0.0, km).sqrt()
     } else {
         44.0 + 8.75 * (km / run.calls.len() as f64)
     };
-    let allowed = js::min(kmh / 3.6, run.mean_limit_ms);
-    js::min(js::max(allowed, MIN_SPEED_KMH / 3.6), top_speed)
+    let allowed = numbers::min(kmh / 3.6, run.mean_limit_ms);
+    numbers::min(numbers::max(allowed, MIN_SPEED_KMH / 3.6), top_speed)
 }
 
 /// why: the train's working is worked through on the way, so this is given one of its own.

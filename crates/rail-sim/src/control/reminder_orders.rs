@@ -1,6 +1,5 @@
 //! Notes on a train, and reminders on the actions of its timetable.
 
-use rail_core::js;
 use rail_core::timetable::Action;
 
 use super::{NOT_FOUND, Outcome, Refusal, controllable, refuse};
@@ -107,7 +106,7 @@ pub(super) fn set_reminder(
     let Some(train) = ctx.state.trains.find_mut(id) else {
         return refuse(NOT_FOUND);
     };
-    let trimmed = js::trim(reminder.unwrap_or_default());
+    let trimmed = reminder.unwrap_or_default().trim();
     let (kept, line) = if trimmed.is_empty() {
         (None, format!("{} reminder cleared", train.headcode))
     } else {

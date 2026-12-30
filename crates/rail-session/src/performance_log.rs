@@ -4,7 +4,7 @@
 //! summary, overall score and rating when operation stops (`SendPerformanceSummary`,
 //! `TrainUnit.cpp:21999`). This builds the same text from what the engine holds.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{SimTime, format_sim_time};
 use rail_sim::score::{Score, performance_at};
 use rail_sim::types::LogLine;
@@ -30,7 +30,7 @@ pub struct PerformanceLogInput<'a> {
 
 fn count_of(n: f64, singular: &str, plural: &str) -> String {
     let noun = if n == 1.0 { singular } else { plural };
-    format!("{} {noun}", js::number_to_string(n))
+    format!("{} {noun}", numbers::to_text(n))
 }
 
 /// why: one RailOS group is on-time, late and (where a train can be early) early, each worded for one or many.
@@ -41,7 +41,7 @@ fn event_lines(row: &EventSummaryRow, noun: &str, nouns: &str) -> Vec<String> {
         &format!("on-time {nouns}"),
     )];
     let spread = |n: f64, mins: f64, kind: &str| {
-        let count = js::number_to_string(n);
+        let count = numbers::to_text(n);
         if n > 1.0 {
             format!(
                 "{count} {kind} {nouns} (average {} min)",
@@ -63,7 +63,7 @@ fn event_lines(row: &EventSummaryRow, noun: &str, nouns: &str) -> Vec<String> {
 /// why: RailOS's own wording, including the two spaces it puts before the line when there are several minutes.
 fn max_lateness_line(mins: f64, line: Option<&str>) -> String {
     let line = line.unwrap_or("null");
-    let count = js::number_to_string(mins);
+    let count = numbers::to_text(mins);
     if mins == 1.0 {
         format!("Maximum lateness 1 minute ({line})")
     } else if mins > 0.0 {
@@ -95,7 +95,7 @@ fn summary_lines(view: &SimView, summary: &ScoredSummary) -> Vec<String> {
     if random_delay_mins > 0.0 {
         lines.push(format!(
             "{} minutes lost due to random delays when stopped at locations",
-            js::number_to_string(random_delay_mins)
+            numbers::to_text(random_delay_mins)
         ));
     }
     lines.extend([
@@ -132,7 +132,7 @@ fn summary_lines(view: &SimView, summary: &ScoredSummary) -> Vec<String> {
     if let Some(unreached) = summary.unreached {
         lines.push(format!(
             "{} locations that trains failed to reach (average lateness {} min)",
-            js::number_to_string(unreached.count),
+            numbers::to_text(unreached.count),
             one_decimal(unreached.average_late_mins)
         ));
     }
@@ -161,7 +161,7 @@ pub fn performance_log_text(input: PerformanceLogInput<'_>) -> String {
     let verdict = match &summary.score {
         Score::Scored { percent, rating } => format!(
             "Overall score: {}%\nOverall rating: {rating}",
-            js::number_to_string(*percent)
+            numbers::to_text(*percent)
         ),
         Score::NotScored { message } => (*message).to_owned(),
     };
@@ -176,7 +176,7 @@ pub fn performance_log_text(input: PerformanceLogInput<'_>) -> String {
 pub fn performance_log_file_name(at: &FileTime, timetable_title: Option<&str>) -> String {
     let stamp = file_stamp(at);
     let title = timetable_title.map(replace_refused);
-    match title.as_deref().map(js::trim) {
+    match title.as_deref().map(str::trim) {
         Some(title) if !title.is_empty() => format!("Log {stamp}; {title}.txt"),
         _ => format!("Log {stamp}.txt"),
     }

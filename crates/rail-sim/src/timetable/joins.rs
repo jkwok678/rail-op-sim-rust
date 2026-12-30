@@ -1,6 +1,6 @@
 //! Two trains becoming one.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{Action, FinishJoin, JoinedBy};
 
 use super::places::{flip, standing_at};
@@ -203,9 +203,9 @@ pub fn merge_train_into(ctx: &mut RunnerContext<'_>, into: TrainId, absorbed: Tr
     let mass = own.mass_kg + other.mass_kg;
     let brake_rate = (own.brake_rate * own.mass_kg + other.brake_rate * other.mass_kg) / mass;
     let (power_w, failed) = joined_power(own, other);
-    let max_speed = js::min(own.max_speed, other.max_speed);
+    let max_speed = numbers::min(own.max_speed, other.max_speed);
     let signaller_max_speed = match (own.signaller_max_speed, other.signaller_max_speed) {
-        (Some(a), Some(b)) => Some(js::min(a, b)),
+        (Some(a), Some(b)) => Some(numbers::min(a, b)),
         (a, b) => a.or(b),
     };
     let length_m = own.length_m + other.length_m;
@@ -246,7 +246,7 @@ fn couple(ctx: &mut RunnerContext<'_>, id: TrainId, partner: TrainId, warned: bo
     let (other_last, other_arrived, other_extra) =
         (other.last_action_at, other.arrived_at, other.extra_dwell);
     let w = &mut ctx.state.trains[id].working;
-    let gate = js::max(w.last_action_at, other_last);
+    let gate = numbers::max(w.last_action_at, other_last);
     if now < gate + MIN_ACTION_GAP {
         w.last_action_at = gate;
         return false;

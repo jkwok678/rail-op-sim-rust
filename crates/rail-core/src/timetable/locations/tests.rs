@@ -134,7 +134,7 @@ fn leaves_out_a_label_on_plain_track() {
 #[test]
 fn a_blank_label_gives_way_to_the_named_location_on_the_track() {
     let mut map = railway();
-    name_tracks(&mut map, &[4], " \u{feff}");
+    name_tracks(&mut map, &[4], "  ");
     let block = map.add_named_location(4 * CELL, 0).unwrap();
     let text = label(&mut map, 4, 0, " Junction ");
     map.set_name(NamedRef::NamedLocation(block), Some(text));

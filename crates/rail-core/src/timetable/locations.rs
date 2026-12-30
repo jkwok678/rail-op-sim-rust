@@ -6,7 +6,6 @@ use icu_collator::CollatorBorrowed;
 use icu_collator::options::CollatorOptions;
 
 use super::types::Cell;
-use crate::js;
 use crate::map::{NamedRef, RailMap, TextId, TrackId};
 use crate::track::{Track, TrackKind};
 
@@ -42,7 +41,7 @@ pub fn track_at_cell(map: &RailMap, cell: Cell) -> Option<TrackId> {
 
 /// What a label reads, or `None` if it is blank.
 fn reading(map: &RailMap, text: Option<TextId>) -> Option<&str> {
-    let name = js::trim(map.text(text?)?.readable_text());
+    let name = map.text(text?)?.readable_text().trim();
     (!name.is_empty()).then_some(name)
 }
 

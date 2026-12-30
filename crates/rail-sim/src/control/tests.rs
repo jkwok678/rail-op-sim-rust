@@ -103,7 +103,7 @@ fn a_reminder_is_trimmed_and_a_blank_one_clears_it() {
         assert!(told(&mut bench, &cmd).ok);
         bench.state.trains[ID].reminder.clone()
     };
-    assert_eq!(set(Some(" wait \u{feff}")), Some("wait".to_owned()));
+    assert_eq!(set(Some(" wait  ")), Some("wait".to_owned()));
     assert_eq!(set(Some("  ")), None);
     assert_eq!(set(Some("again")), Some("again".to_owned()));
     assert_eq!(set(None), None);

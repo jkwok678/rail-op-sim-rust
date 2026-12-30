@@ -1,6 +1,6 @@
 //! Turning a stopped train round, and taking it past what is just ahead of it.
 
-use rail_core::js;
+use rail_core::numbers;
 
 use super::{NO_POWER, Outcome, Refusal, controllable, forget_stop, front_location, refuse};
 use crate::context::RunnerContext;
@@ -112,7 +112,7 @@ pub(super) fn step_forward(ctx: &mut RunnerContext<'_>, id: TrainId) -> Outcome 
     };
 
     let front_len = seg_length(graph, front);
-    let rem = js::max(0.0, front_len - train.front_m);
+    let rem = numbers::max(0.0, front_len - train.front_m);
     let remaining_m = if rem <= 0.05 {
         let state = &*ctx.state;
         step_distance_ahead(graph, state, &state.trains[id], front, front_len, rem)?

@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use rail_core::{
     elements::Font,
-    js,
     map::{PictureId, TextId, picture_size::picture_size, pictures::PictureImage},
     timetable::Cell,
 };
@@ -214,7 +213,7 @@ impl Editor {
 
     pub fn place_text(&mut self, at: GridPoint, content: &str, font: Font) {
         self.label.pending = None;
-        let content = js::trim(content);
+        let content = content.trim();
         if self.editable() && !content.is_empty() {
             self.commit("Add text", |map| {
                 map.create_add_text(at.x, at.y, content, font)
@@ -228,7 +227,7 @@ impl Editor {
         if !self.editable() || self.map().text(id).is_none() {
             return;
         }
-        let content = js::trim(content);
+        let content = content.trim();
         let keeps = !content.is_empty();
         let label = if keeps { "Edit text" } else { "Delete text" };
         self.commit(label, |map| {
@@ -245,7 +244,7 @@ impl Editor {
         if !self.editable() || naming::name_at(self.map(), gx, gy, kind).is_none() {
             return;
         }
-        let name = js::trim(content);
+        let name = content.trim();
         let label = if name.is_empty() {
             "Remove name"
         } else {

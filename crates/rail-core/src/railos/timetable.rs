@@ -6,7 +6,6 @@ use indexmap::{IndexMap, IndexSet};
 
 use super::characters::{is_js_space, map_delimiters};
 use super::railway::{InvalidRailosFileError, railos_cell};
-use crate::js;
 use crate::timetable::{
     Action, Cell, ChangeDescription, ChangeDirection, ChangeMaxSpeed, FinishExit, FinishJoin,
     FinishNewService, FinishRemainHere, FinishShuttleNewService, FinishShuttleRemainHere,
@@ -31,7 +30,7 @@ fn is_railos_command(word: &str) -> bool {
 }
 
 fn strip_spaces(s: &str) -> String {
-    map_delimiters(js::trim(s), |ch, out| out.push(ch))
+    map_delimiters(s.trim(), |ch, out| out.push(ch))
 }
 
 /// Matches `/^(\d\d):([0-5]\d)/`.
@@ -57,7 +56,7 @@ fn time_of(s: &str) -> Option<SimTime> {
 /// why: Number() turns "abc" into NaN and "" into 0, which the timetable schema would refuse or misread; this skips the entry instead.
 fn number_field(text: Option<&str>, what: &str) -> Result<f64, String> {
     let raw = text.unwrap_or("");
-    let trimmed = js::trim(raw);
+    let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(format!("{what} \"{raw}\" is not a number"));
     }
@@ -79,7 +78,7 @@ fn whole_i64_field(text: Option<&str>, what: &str) -> Result<i64, String> {
 
 /// why: RailOS writes a negative coordinate as N, as in "57-N4".
 fn cell_from_id(id: &str) -> Result<Cell, String> {
-    let trimmed = js::trim(id);
+    let trimmed = id.trim();
     let parse_axis = |part: &str| -> Option<i32> {
         let (neg, digits) = match part.strip_prefix('N') {
             Some(rest) => (true, rest),
@@ -465,7 +464,7 @@ fn collapse_newlines(text: &str) -> String {
 
 /// why: RailOS passes over an entry that starts with a star, whatever is in it. The rest is kept as written, so it exports the same.
 fn comment_text(entry: &str) -> Option<String> {
-    let text = js::trim(entry);
+    let text = entry.trim();
     text.strip_prefix('*').map(collapse_newlines)
 }
 

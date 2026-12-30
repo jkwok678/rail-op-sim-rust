@@ -1,6 +1,6 @@
 //! One train becoming two.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{Action, Service, Split, TrainSpec};
 
 use super::places::{flip, named, standing_at};
@@ -320,8 +320,8 @@ fn divide(
     let text = format!(
         "{} split mass%-Power% = {}-{} from {side} to {other} at {at}",
         train.headcode,
-        js::number_to_string(mass_percent),
-        js::number_to_string(power_percent),
+        numbers::to_text(mass_percent),
+        numbers::to_text(power_percent),
     );
     let mark = mark_of(train, split.warning == Some(true), false);
     train.working.index += 1;

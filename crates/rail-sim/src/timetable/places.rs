@@ -1,6 +1,6 @@
 //! Where a train stands, and turning it round.
 
-use rail_core::js;
+use rail_core::numbers;
 
 use crate::context::RunnerContext;
 use crate::graph::{RailGraph, Seg, place_name, seg_length};
@@ -40,7 +40,7 @@ pub fn reverse(ctx: &mut RunnerContext<'_>, train: TrainId) {
     release_on_reversal(graph, ctx.state, train);
     let train = &mut ctx.state.trains[train];
     let behind = cells_into(graph, lead, train.front_m) + train.segs.len() as f64 - 1.0;
-    let rear_into = js::max(0.0, behind - TRAIN_CELLS);
+    let rear_into = numbers::max(0.0, behind - TRAIN_CELLS);
     train.segs = train.segs.iter().rev().map(|&seg| flip(seg)).collect();
     train.front_m = (1.0 - rear_into) * seg_length(graph, rear);
 }

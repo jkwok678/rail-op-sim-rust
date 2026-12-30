@@ -1,6 +1,6 @@
 //! What a standing train does next, and when it may leave.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{Action, SimTime, Stop};
 
 use super::commands::{hold_unsupported, remain_here, run_command};
@@ -83,9 +83,9 @@ fn min_dwell(stop: &Stop) -> f64 {
 
 /// why: the train may not leave before the booked time, the dwell, and the gap since its last action.
 fn release_time(w: &TrainWorking, booked: f64, dwell: f64) -> f64 {
-    let floor = js::max(booked, w.last_action_at + MIN_ACTION_GAP);
+    let floor = numbers::max(booked, w.last_action_at + MIN_ACTION_GAP);
     match w.arrived_at {
-        Some(arrived_at) => js::max(floor, arrived_at + dwell + w.extra_dwell),
+        Some(arrived_at) => numbers::max(floor, arrived_at + dwell + w.extra_dwell),
         None => floor,
     }
 }

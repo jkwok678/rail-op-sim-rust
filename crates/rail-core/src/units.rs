@@ -1,6 +1,6 @@
 //! Speeds and lengths in the units shown to the user.
 
-use crate::js;
+use crate::numbers;
 
 const YARDS_PER_CHAIN: f64 = 22.0;
 const CHAINS_PER_MILE: f64 = 80.0;
@@ -8,7 +8,7 @@ const METRES_PER_YARD: f64 = 0.9144;
 const KM_PER_MILE: f64 = 1.609_344;
 
 pub fn round1(n: f64) -> f64 {
-    js::round(n * 10.0) / 10.0
+    (n * 10.0).round() / 10.0
 }
 
 pub fn kmh_to_mph(kmh: f64) -> f64 {
@@ -44,12 +44,12 @@ pub fn format_imperial_length(m: f64) -> String {
     } = metres_to_imperial(m);
     let mut parts = Vec::new();
     if miles > 0.0 {
-        parts.push(format!("{} mi", js::number_to_string(miles)));
+        parts.push(format!("{} mi", numbers::to_text(miles)));
     }
     if chains > 0.0 || miles > 0.0 {
-        parts.push(format!("{} ch", js::number_to_string(chains)));
+        parts.push(format!("{} ch", numbers::to_text(chains)));
     }
-    parts.push(format!("{} yd", js::number_to_string(yards)));
+    parts.push(format!("{} yd", numbers::to_text(yards)));
     parts.join(" ")
 }
 

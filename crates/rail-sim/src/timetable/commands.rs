@@ -1,6 +1,6 @@
 //! What a train does where it stands: turning round, changing its description or top speed, and ending its day.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{Action, ActionKind, action_time};
 
 use super::places::{reverse, standing_at};
@@ -52,7 +52,7 @@ pub(super) fn run_command(ctx: &mut RunnerContext<'_>, id: TrainId, action: &Act
         }
         Action::ChangeMaxSpeed(a) => {
             ctx.state.trains[id].max_speed = a.max_speed_kmh / 3.6;
-            let speed = js::number_to_string(a.max_speed_kmh);
+            let speed = numbers::to_text(a.max_speed_kmh);
             format!("changed its maximum speed to {speed} km/h at {at}")
         }
         Action::FinishNewService(a) => {

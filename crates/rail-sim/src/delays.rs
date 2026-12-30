@@ -1,6 +1,6 @@
 //! Random delays at stations.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::SimTime;
 
 use crate::context::RunnerContext;
@@ -95,7 +95,7 @@ fn smaller(a: f64, b: f64) -> f64 {
 /// How long a draw delays a train.
 fn drawn_seconds(DelayChance { cutoff, factor }: &DelayChance, r: f64) -> f64 {
     // why: rounded, as logarithms may differ in the last digits, and a replay must not.
-    js::round(60.0 * factor * libm::log(cutoff / r))
+    (60.0 * factor * libm::log(cutoff / r)).round()
 }
 
 fn draw_delay(state: &mut SimState) -> f64 {
@@ -139,7 +139,7 @@ fn report(ctx: &mut RunnerContext<'_>, train: TrainId, location: &str, extra_s: 
     let screen = format!(
         "{} delayed at {location} by {} {}",
         state.trains[train].headcode,
-        js::number_to_string(mins),
+        numbers::to_text(mins),
         if mins == 1.0 { "minute" } else { "minutes" },
     );
     let text = format!("{screen} because {}", reason_for(state, mins));
@@ -186,14 +186,14 @@ pub fn delay_departure(
         return release_at;
     };
     // why: the clock drifts by tiny fractions, which would turn four minutes into three when cut to whole ones.
-    let stand = js::round(js::max(booked - arrived_at, dwell));
+    let stand = numbers::max(booked - arrived_at, dwell).round();
     let drawn = draw_delay(ctx.state);
     let delay = if drawn < stand { 0.0 } else { drawn - stand };
     let delayed = &mut ctx.state.trains[train];
-    let carried = js::max(0.0, delayed.delay_s - stand);
-    let extra = js::max(0.0, delay - carried);
-    let release = js::max(release_at, delayed.working.last_action_at + extra);
-    delayed.delay_s = smaller(carried + extra, js::round(release - booked));
+    let carried = numbers::max(0.0, delayed.delay_s - stand);
+    let extra = numbers::max(0.0, delay - carried);
+    let release = numbers::max(release_at, delayed.working.last_action_at + extra);
+    delayed.delay_s = smaller(carried + extra, (release - booked).round());
     let new = smaller(extra, delayed.delay_s);
     report(ctx, train, location, new);
     release
@@ -204,7 +204,7 @@ pub fn count_delay(ctx: &mut RunnerContext<'_>, train: TrainId) {
     let delay_s = ctx.state.trains[train].delay_s;
     let counters = &mut ctx.state.counters;
     // why: adding thirds of a minute can fall just short of a whole one, so the sum is kept to whole seconds.
-    counters.random_delay_mins = (js::round(counters.random_delay_mins * 60.0) + delay_s) / 60.0;
+    counters.random_delay_mins = ((counters.random_delay_mins * 60.0).round() + delay_s) / 60.0;
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Times on the timetable's clock.
 
-use crate::js;
+use crate::numbers;
 
 /// why: seconds since 00:00 on day one, and not wrapped at a day, so an
 /// overnight arrival stays greater than its departure. Wrapping would make
@@ -27,7 +27,7 @@ pub fn parse_sim_time(text: &str) -> Result<SimTime, InvalidTimeError> {
 
 /// why: live input is incomplete, so a bad string is nothing rather than an error.
 pub fn try_parse_sim_time(text: &str) -> Option<SimTime> {
-    let mut parts = js::trim(text).split(':');
+    let mut parts = text.trim().split(':');
     let hours = digits(parts.next()?, 1..=3)?;
     let minutes = sixtieths(parts.next()?)?;
     let seconds = match parts.next() {
@@ -59,7 +59,7 @@ struct Clock {
 }
 
 fn clock(time: f64) -> Clock {
-    let total = f64::max(0.0, js::round(time));
+    let total = f64::max(0.0, time.round());
     Clock {
         hours: (total / 3600.0).floor(),
         minutes: ((total % 3600.0) / 60.0).floor(),
@@ -70,7 +70,7 @@ fn clock(time: f64) -> Clock {
 /// why: hours keep counting past 24 so the text round-trips through
 /// `parse_sim_time`. A station clock uses `format_wall_clock`.
 pub fn format_sim_time(time: SimTime, with_seconds: bool) -> String {
-    let two = |n: f64| format!("{:0>2}", js::number_to_string(n));
+    let two = |n: f64| format!("{:0>2}", numbers::to_text(n));
     let Clock {
         hours,
         minutes,
@@ -101,7 +101,7 @@ pub fn format_duration(seconds: f64) -> String {
         minutes,
         seconds,
     } = clock(seconds);
-    let [h, m, s] = [hours, minutes, seconds].map(js::number_to_string);
+    let [h, m, s] = [hours, minutes, seconds].map(numbers::to_text);
     match (hours > 0.0, minutes > 0.0, seconds > 0.0) {
         (true, true, _) => format!("{h}h {m}m"),
         (true, false, _) => format!("{h}h"),

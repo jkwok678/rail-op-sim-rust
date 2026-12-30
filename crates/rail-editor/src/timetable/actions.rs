@@ -1,7 +1,7 @@
 //! The kinds of action the editor offers, how a row of each starts, and how it reads.
 
 use rail_core::{
-    js,
+    numbers,
     timetable::{
         Action, ActionKind, Cell, ChangeDescription, ChangeDirection, ChangeMaxSpeed, FinishExit,
         FinishJoin, FinishNewService, FinishRemainHere, FinishShuttleNewService,
@@ -373,7 +373,7 @@ pub fn describe_action(action: &Action) -> String {
                 .map(|time| format_sim_time(time, false))
                 .collect();
             let line = format!("{} {}", times.join("\u{2013}"), or_nowhere(&a.location));
-            js::trim(&line).to_owned()
+            line.trim().to_owned()
         }
         Action::Pass(a) => timed(a.time, format!("pass {}", or_nowhere(&a.location))),
         Action::ChangeDirection(_) => action_kind_label(action.kind()).to_owned(),
@@ -425,7 +425,7 @@ pub fn describe_action(action: &Action) -> String {
         Action::ChangeDescription(a) => timed(a.time, format!("\"{}\"", a.description)),
         Action::ChangeMaxSpeed(a) => timed(
             a.time,
-            format!("max {} km/h", js::number_to_string(a.max_speed_kmh)),
+            format!("max {} km/h", numbers::to_text(a.max_speed_kmh)),
         ),
     }
 }

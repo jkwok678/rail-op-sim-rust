@@ -1,6 +1,6 @@
 //! What a track piece is called, for tooltips.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::track::{Track, TrackKind, aspect_to_label};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,8 +50,8 @@ impl TrackInfo {
         };
         format!(
             "({gx}, {gy}) · {main}{} km/h · {} m",
-            js::number_to_string(self.main_speed),
-            js::number_to_string(self.main_length)
+            numbers::to_text(self.main_speed),
+            numbers::to_text(self.main_length)
         )
     }
 
@@ -59,8 +59,8 @@ impl TrackInfo {
         let (speed, length) = (self.secondary_speed?, self.secondary_length?);
         Some(format!(
             "Secondary {} km/h · {} m",
-            js::number_to_string(speed),
-            js::number_to_string(length)
+            numbers::to_text(speed),
+            numbers::to_text(length)
         ))
     }
 }

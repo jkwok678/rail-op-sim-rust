@@ -34,7 +34,7 @@ use gpui_kit::{
     *,
 };
 use rail_core::{
-    js,
+    numbers,
     timetable::{SimTime, format_sim_time, try_parse_sim_time},
 };
 
@@ -88,7 +88,7 @@ impl BoxKind for Time {
 
 /// why: a cleared box is not committed, so it does not become a zero the user did not type.
 fn typed_number(text: &str) -> Option<f64> {
-    if js::trim(text).is_empty() {
+    if text.trim().is_empty() {
         return None;
     }
     number(text).filter(|n| n.is_finite())
@@ -103,7 +103,7 @@ impl BoxKind for Number {
     }
 
     fn show(value: f64) -> String {
-        js::number_to_string(value)
+        numbers::to_text(value)
     }
 }
 
@@ -220,7 +220,7 @@ impl<K: BoxKind> ValueField<K> {
 impl<K: BoxKind> Render for ValueField<K> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = self.input.read(cx).value();
-        let invalid = K::FLAGGED && !js::trim(&text).is_empty() && K::read(&text).is_none();
+        let invalid = K::FLAGGED && !text.trim().is_empty() && K::read(&text).is_none();
         boxed(self.id.clone(), flagged(&self.label, invalid), &self.input)
             .child(label_line(self.label.clone(), cx))
             .child(input_of(&self.input, self.label.clone(), invalid, cx))

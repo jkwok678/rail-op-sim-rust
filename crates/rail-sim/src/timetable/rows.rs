@@ -1,6 +1,6 @@
 //! A train's timetable in words.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{
     Action, ServiceRef, SimTime, Stop, action_location, action_time, format_sim_time, repeat_offset,
 };
@@ -126,7 +126,7 @@ fn action_row(action: &Action, offset: f64) -> TrainTimetableRow {
         Action::ChangeDirection(_) => "reverse".to_owned(),
         Action::ChangeDescription(a) => format!("rename \"{}\"", a.description),
         Action::ChangeMaxSpeed(a) => {
-            format!("max {} km/h", js::number_to_string(a.max_speed_kmh))
+            format!("max {} km/h", numbers::to_text(a.max_speed_kmh))
         }
         Action::FrontSplit(a) | Action::RearSplit(a) => format!("split → {}", a.new_ref),
         Action::JoinedBy(a) => format!("joined by {}", a.other_ref),

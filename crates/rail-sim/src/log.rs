@@ -1,6 +1,6 @@
 //! The performance log, and the counters its lines change.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::{SimTime, format_sim_time};
 
 use crate::types::{Counters, LogLevel, LogLine};
@@ -21,7 +21,7 @@ fn lateness_text(mins: f64) -> String {
     let n = mins.abs();
     let unit = if n == 1.0 { "minute" } else { "minutes" };
     let side = if mins > 0.0 { "late" } else { "early" };
-    format!(" {} {unit} {side}", js::number_to_string(n))
+    format!(" {} {unit} {side}", numbers::to_text(n))
 }
 
 /// How RailOS flags a line it also shows on screen.

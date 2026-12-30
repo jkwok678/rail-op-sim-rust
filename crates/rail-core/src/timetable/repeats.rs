@@ -3,7 +3,7 @@
 use super::service_refs::headcode_of;
 use super::text::split_tail;
 use super::types::{Service, Timetable};
-use crate::js;
+use crate::numbers;
 
 /// why: operating, analysis, export and expanding all make every run, so an absurd repeat count would freeze any of them.
 pub const MAX_RUNS: u64 = 20_000;
@@ -29,7 +29,7 @@ pub fn repeat_headcode(service: &Service, repeat: i64) -> String {
     let (stem, digits) = split_tail(headcode, 2);
     match leading_number(digits) {
         Some(tail) if step != 0.0 => {
-            let number = js::number_to_string((f64::from(tail) + step) % 100.0);
+            let number = numbers::to_text((f64::from(tail) + step) % 100.0);
             format!("{stem}{number:0>2}")
         }
         _ => headcode.to_owned(),

@@ -1,6 +1,6 @@
 //! The settings for delays and failures.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_sim::disruptions::DisruptionLevel;
 use rail_sim::types::RunState;
 use rail_sim::view_types::SimView;
@@ -37,12 +37,12 @@ pub fn failure_rate(view: Option<&SimView>) -> FailureRate {
     };
     let hours = view.disruptions.train_failure_hours;
     if view.run == RunState::Prestart {
-        let text = (hours > 0.0).then(|| js::number_to_string(hours));
+        let text = (hours > 0.0).then(|| numbers::to_text(hours));
         FailureRate::Input(text.unwrap_or_default())
     } else if hours == 0.0 {
         FailureRate::Hidden
     } else {
-        FailureRate::Shown(js::number_to_string(hours))
+        FailureRate::Shown(numbers::to_text(hours))
     }
 }
 

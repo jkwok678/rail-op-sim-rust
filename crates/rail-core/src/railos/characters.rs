@@ -1,7 +1,5 @@
 //! Windows-1252 text handling for RailOS `.rly` and `.ttb` files.
 
-use crate::js;
-
 /// why: RailOS files are in the Windows character set, which is Latin-1 except for these 32 bytes from 0x80.
 const WINDOWS_CHARACTERS: [char; 32] = [
     '\u{20ac}', '\u{0081}', '\u{201a}', '\u{0192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
@@ -96,5 +94,5 @@ pub(super) fn map_delimiters(text: &str, mut emit: impl FnMut(char, &mut String)
 pub(super) fn plain_text(text: &str) -> String {
     let known = known_characters(text);
     let replaced = map_delimiters(&known, |_, out| out.push(' '));
-    js::trim(&replaced).to_owned()
+    replaced.trim().to_owned()
 }

@@ -1,6 +1,6 @@
 //! The scorecard: what the counters add up to, and how it is worded.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_sim::score::{Score, performance_at};
 use rail_sim::types::{Counters, MaxLateness};
 use rail_sim::view_types::SimView;
@@ -85,7 +85,7 @@ pub fn summarise_performance(view: &SimView) -> ScoredSummary {
         ..view.counters.clone()
     });
     let score_text = match &performance.score {
-        Score::Scored { percent, .. } => format!("Score {}%", js::number_to_string(*percent)),
+        Score::Scored { percent, .. } => format!("Score {}%", numbers::to_text(*percent)),
         Score::NotScored { .. } => "No score".to_owned(),
     };
     summary.headline.insert(
@@ -195,7 +195,7 @@ fn incident_rows(c: &Counters) -> Vec<IncidentRow> {
 
 fn counted(n: f64, one: &str, many: &str) -> String {
     let noun = if n == 1.0 { one } else { many };
-    format!("{} {noun}", js::number_to_string(n))
+    format!("{} {noun}", numbers::to_text(n))
 }
 
 fn headline(c: &Counters, punctuality: Option<f64>, incidents: f64) -> Vec<HeadlinePart> {
@@ -260,7 +260,7 @@ pub fn summarise_counters(c: &Counters) -> PerformanceSummary {
 pub fn format_punctuality(punctuality: Option<f64>) -> String {
     match punctuality {
         None => "—".to_owned(),
-        Some(p) => format!("{}%", js::number_to_string(js::round(p * 100.0))),
+        Some(p) => format!("{}%", numbers::to_text((p * 100.0).round())),
     }
 }
 
@@ -285,10 +285,9 @@ pub(crate) fn one_decimal(n: f64) -> String {
 
 /// why: one decimal only when fractional, so 12 stays "12 min" and 2.5 is not rounded away.
 pub fn format_minutes(m: f64) -> String {
-    let rounded = js::round(m * 10.0) / 10.0;
+    let rounded = (m * 10.0).round() / 10.0;
     if rounded.fract() == 0.0 {
-        // why: adding zero turns -0 into 0.
-        format!("{} min", js::number_to_string(rounded + 0.0))
+        format!("{} min", numbers::to_text(rounded))
     } else {
         format!("{} min", one_decimal(rounded))
     }
@@ -302,7 +301,7 @@ pub fn format_whole_minutes(m: f64) -> String {
 impl IncidentRow {
     pub fn value_text(&self) -> String {
         match self.unit {
-            IncidentUnit::Count => js::number_to_string(self.value),
+            IncidentUnit::Count => numbers::to_text(self.value),
             IncidentUnit::Minutes => format_minutes(self.value),
         }
     }
@@ -323,7 +322,7 @@ pub const SUMMARY_TITLE: &str = "Performance summary";
 
 /// A row of the events table, one cell for each of `EVENT_COLUMNS`.
 pub fn event_cells(row: &EventSummaryRow) -> [String; 6] {
-    let number = js::number_to_string;
+    let number = numbers::to_text;
     let optional = |n: Option<f64>| n.map_or_else(|| "—".to_owned(), number);
     [
         row.label.to_owned(),
@@ -359,7 +358,7 @@ impl ScoredSummary {
     pub fn score_line(&self) -> ScoreLine {
         match &self.score {
             Score::Scored { percent, rating } => ScoreLine::Scored {
-                percent: format!("{}%", js::number_to_string(*percent)),
+                percent: format!("{}%", numbers::to_text(*percent)),
                 rating: rating.clone(),
             },
             Score::NotScored { message } => ScoreLine::NotScored(message),
@@ -389,7 +388,7 @@ impl ScoredSummary {
                 "Locations trains failed to reach",
                 format!(
                     "{} (average {} late)",
-                    js::number_to_string(unreached.count),
+                    numbers::to_text(unreached.count),
                     format_minutes(unreached.average_late_mins)
                 ),
                 Some(IncidentSeverity::Warning),
@@ -398,7 +397,7 @@ impl ScoredSummary {
         if self.train_failure_hours > 0.0 {
             rows.push(row(
                 "Mean hours between train failures",
-                js::number_to_string(self.train_failure_hours),
+                numbers::to_text(self.train_failure_hours),
                 None,
             ));
         }
