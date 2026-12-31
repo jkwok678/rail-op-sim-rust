@@ -1,6 +1,5 @@
 //! What the dialogs for one train say, offer and send.
 
-use rail_core::js;
 use rail_sim::types::{SimCommand, TrainId, TrainTimetableRow};
 use rail_sim::view_types::TrainView;
 
@@ -166,7 +165,7 @@ pub fn dialog_command(
 
 /// Saving a blank note takes it off.
 pub fn note_command(train_id: TrainId, note: &str) -> SimCommand {
-    let note = js::trim(note);
+    let note = note.trim();
     SimCommand::SetReminder {
         train_id,
         reminder: (!note.is_empty()).then(|| note.to_owned()),

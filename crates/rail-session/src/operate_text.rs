@@ -1,6 +1,6 @@
 //! The words for the clock and for what a train is doing.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_core::timetable::format_sim_time;
 use rail_sim::types::{RunState, TrainStatus, WaitReason};
 use rail_sim::view_types::{SimView, TrainView};
@@ -21,7 +21,7 @@ pub fn speed_label(speed: f64) -> String {
         0.125 => "⅛",
         0.25 => "¼",
         0.5 => "½",
-        _ => return format!("×{}", js::number_to_string(speed)),
+        _ => return format!("×{}", numbers::to_text(speed)),
     };
     format!("×{fraction}")
 }
@@ -53,7 +53,7 @@ pub fn train_status_label(train: &TrainView) -> String {
     }
     let label = match train.status {
         TrainStatus::Running => {
-            return format!("{} km/h", js::number_to_string(js::round(train.speed_kmh)));
+            return format!("{} km/h", numbers::to_text(train.speed_kmh.round()));
         }
         TrainStatus::Dwelling => "At platform",
         TrainStatus::Waiting => train.wait.map_or("Waiting", waiting),

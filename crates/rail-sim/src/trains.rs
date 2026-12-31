@@ -8,8 +8,8 @@
 
 use std::cell::OnceCell;
 
-use rail_core::js;
 use rail_core::map::connectivity::link_index_for_offset;
+use rail_core::numbers;
 use rail_core::timetable::{Cell, TrainSpec};
 use rail_core::track::{TrackKind, opposite_link};
 
@@ -142,11 +142,11 @@ fn set_order(train: &mut Train, new: SignallerOrder) {
 
 pub fn effective_max_speed(train: &Train) -> f64 {
     let base = match (&train.control, train.signaller_max_speed) {
-        (TrainControl::Signaller { .. }, Some(cap)) => js::min(train.max_speed, cap),
+        (TrainControl::Signaller { .. }, Some(cap)) => numbers::min(train.max_speed, cap),
         (TrainControl::Signaller { .. }, None) | (TrainControl::Timetable, _) => train.max_speed,
     };
     if train.calling_on {
-        js::min(base, CALL_ON_MAX_SPEED_MS)
+        numbers::min(base, CALL_ON_MAX_SPEED_MS)
     } else {
         base
     }
@@ -265,7 +265,7 @@ pub fn speed_limit(graph: &RailGraph, state: &SimState, seg: Seg) -> f64 {
     let booked = path_of(graph, seg).map_or(0.0, |path| path.speed_kmh);
     // why: track already slower keeps its own limit, where RailOS would raise it.
     let limit = if slows_trains(graph, state, seg.node) {
-        js::min(booked, FAILED_LIMIT_KMH)
+        numbers::min(booked, FAILED_LIMIT_KMH)
     } else {
         booked
     };
@@ -274,7 +274,7 @@ pub fn speed_limit(graph: &RailGraph, state: &SimState, seg: Seg) -> f64 {
 
 /// why: the look-ahead has to cover the braking distance from the train's current speed.
 fn horizon(train: &Train) -> f64 {
-    let v = js::max(train.speed, effective_max_speed(train));
+    let v = numbers::max(train.speed, effective_max_speed(train));
     (v * v) / (2.0 * planning_brake(train)) + train.length_m
 }
 
@@ -403,7 +403,7 @@ fn look_ahead(outlook: &Outlook<'_>) -> Ahead {
         .segs
         .iter()
         .map(|&s| speed_limit(graph, state, s))
-        .fold(effective_max_speed(train), js::min);
+        .fold(effective_max_speed(train), numbers::min);
     let bp = planning_brake(train);
     let reach = horizon(train);
     if is_held_behind_train(outlook) {
@@ -418,14 +418,14 @@ fn look_ahead(outlook: &Outlook<'_>) -> Ahead {
         let reason = stop_reason(outlook, seg, next);
         if reason.is_some() {
             return Ahead {
-                authority: js::max(0.0, dist),
+                authority: numbers::max(0.0, dist),
                 reason,
                 limit,
             };
         }
         let Some(next) = next else { break };
         let lim = speed_limit(graph, state, next);
-        limit = js::min(limit, (lim * lim + 2.0 * bp * dist).sqrt());
+        limit = numbers::min(limit, (lim * lim + 2.0 * bp * dist).sqrt());
         dist += seg_length(graph, next);
         seg = next;
     }
@@ -465,20 +465,20 @@ fn next_speed(graph: &RailGraph, train: &Train, ahead: Ahead, dt: f64) -> f64 {
     let curve = if ahead.authority == f64::INFINITY {
         f64::INFINITY
     } else {
-        js::max(
-            (2.0 * bp * js::max(0.0, room)).sqrt(),
-            js::min(CREEP_SPEED, ahead.authority / dt),
+        numbers::max(
+            (2.0 * bp * numbers::max(0.0, room)).sqrt(),
+            numbers::min(CREEP_SPEED, ahead.authority / dt),
         )
     };
-    let target = js::min(ahead.limit, curve);
+    let target = numbers::min(ahead.limit, curve);
     let v = train.speed;
     if v > target {
-        return js::max(target, v - train.brake_rate * dt);
+        return numbers::max(target, v - train.brake_rate * dt);
     }
     if !has_power(train) {
-        return js::min(target, coasted_speed(graph, train, dt));
+        return numbers::min(target, coasted_speed(graph, train, dt));
     }
-    js::min(target, powered_speed(train, dt))
+    numbers::min(target, powered_speed(train, dt))
 }
 
 /// why: RailOS puts constant power into a train with no limit for grip, and its timetables count on that. Worked out from energy, as power over speed has no answer at rest.
@@ -492,7 +492,7 @@ fn coasted_speed(graph: &RailGraph, train: &Train, dt: f64) -> f64 {
     if graph[front(train).node].kind == TrackKind::Exit {
         return train.speed;
     }
-    js::max(0.0, train.speed - COASTING_BRAKE * dt)
+    numbers::max(0.0, train.speed - COASTING_BRAKE * dt)
 }
 
 fn apply_signaller_order(train: &Train, ahead: Ahead) -> Ahead {
@@ -503,13 +503,13 @@ fn apply_signaller_order(train: &Train, ahead: Ahead) -> Ahead {
             ..ahead
         },
         Some(SignallerOrder::Step { remaining_m }) => Ahead {
-            authority: js::min(ahead.authority, remaining_m),
+            authority: numbers::min(ahead.authority, remaining_m),
             reason: if remaining_m <= ahead.authority {
                 Some(WaitReason::Signaller)
             } else {
                 ahead.reason
             },
-            limit: js::min(ahead.limit, STEP_SPEED_MS),
+            limit: numbers::min(ahead.limit, STEP_SPEED_MS),
         },
     }
 }
@@ -605,7 +605,7 @@ fn advance_step_order(train: &mut Train, distance: f64) {
     let Some(SignallerOrder::Step { remaining_m }) = order_of(train) else {
         return;
     };
-    let remaining_m = js::max(0.0, remaining_m - distance);
+    let remaining_m = numbers::max(0.0, remaining_m - distance);
     if remaining_m <= SNAP_M {
         set_order(train, SignallerOrder::Stop);
         train.speed = 0.0;
@@ -779,7 +779,7 @@ fn drop_rear(graph: &RailGraph, train: &mut Train, events: &mut Vec<MoveEvent>) 
 pub fn safe_entry_speed(graph: &RailGraph, state: &SimState, train: &Train) -> f64 {
     let ahead = look_ahead(&Outlook::new(graph, state, train, None));
     let stop = (2.0 * planning_brake(train) * ahead.authority).sqrt();
-    js::min(js::min(train.speed, ahead.limit), stop)
+    numbers::min(numbers::min(train.speed, ahead.limit), stop)
 }
 
 /// why: rear first. The rear may stand part way into the first cell and the
@@ -791,13 +791,13 @@ pub fn train_spans(graph: &RailGraph, train: &Train) -> Vec<TrainSpan> {
     };
     let front_at = cells_into(graph, lead, train.front_m);
     // why: cells past an exit's outer edge are already off the map, so they must not be drawn.
-    let mut remaining = TRAIN_CELLS - js::max(0.0, front_at - 1.0);
-    let mut front_here = js::min(front_at, 1.0);
+    let mut remaining = TRAIN_CELLS - numbers::max(0.0, front_at - 1.0);
+    let mut front_here = numbers::min(front_at, 1.0);
     for &seg in train.segs.iter().rev() {
         if remaining <= 0.0 {
             break;
         }
-        let covered = js::min(front_here, remaining);
+        let covered = numbers::min(front_here, remaining);
         spans.push(TrainSpan {
             seg,
             from: front_here - covered,

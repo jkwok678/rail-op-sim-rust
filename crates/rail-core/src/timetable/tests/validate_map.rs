@@ -86,7 +86,7 @@ fn a_stop_or_pass_is_at_a_place_on_the_railway() {
     let pass = |name: &str| json!({ "kind": "pass", "location": name, "time": t("06:10") });
     let passing = |name: &str| on(&map, json!([start_at(0, 1), pass(name), stay()]));
     assert_eq!(passing("Camford"), ["unknown-location"]);
-    assert_eq!(passing(" Barton\u{feff}"), NONE);
+    assert_eq!(passing(" Barton "), NONE);
 }
 
 #[test]

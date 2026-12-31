@@ -1,7 +1,6 @@
 //! Colours that show how fast or how long each piece of track is.
 
 use rail_core::{
-    js,
     map::RailMap,
     timetable::Cell,
     track::{Rail, Track, opposite_link},
@@ -86,7 +85,7 @@ pub fn heatmap_key(kind: HeatmapKind, red_high: bool) -> Vec<HeatmapStop> {
     let (low, high) = kind.range();
     (0..COLOURS.len())
         .map(|i| {
-            let value = js::round(low * libm::pow(high / low, i as f64 / LAST));
+            let value = (low * libm::pow(high / low, i as f64 / LAST)).round();
             HeatmapStop {
                 value,
                 position: position_of(kind, value),

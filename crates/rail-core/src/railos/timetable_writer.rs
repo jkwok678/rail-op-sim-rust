@@ -6,7 +6,7 @@ use indexmap::{IndexMap, IndexSet};
 
 use super::characters::{known_characters, plain_text};
 use super::timetable::RAILOS_COMMANDS;
-use crate::js;
+use crate::numbers;
 use crate::timetable::{
     Action, Cell, Repeat, Service, ServiceRef, SimTime, Split, Stop, Timetable, TimetableEntry,
     TrainSpec, action_time, creates_train, entries_of, format_sim_time, is_finish_action,
@@ -113,7 +113,7 @@ fn whole_minute(time: SimTime) -> SimTime {
 }
 
 fn fmt_num(value: f64) -> String {
-    js::number_to_string(value)
+    numbers::to_text(value)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,7 +186,7 @@ impl ServiceWriter {
         if !value.is_finite() {
             return Err(unwritable(format!("the {what} is not a number")));
         }
-        let fitted = js::min(limits.most, js::max(limits.least, value));
+        let fitted = numbers::min(limits.most, numbers::max(limits.least, value));
         if fitted != value {
             self.note(format!(
                 "the {what} {} was written as {}, the nearest RailOS allows.",
@@ -198,7 +198,7 @@ impl ServiceWriter {
     }
 
     fn whole(&mut self, value: f64, limits: Limits, what: &str) -> Result<String, Unwritable> {
-        let rounded = js::round(value);
+        let rounded = value.round();
         if value.is_finite() && rounded != value {
             self.note(format!(
                 "the {what} {} was rounded; RailOS uses whole numbers.",
@@ -229,7 +229,7 @@ impl ServiceWriter {
             Some(max) => plain.chars().take(max).collect::<String>(),
             None => plain,
         };
-        let written = js::trim(&sliced).to_owned();
+        let written = sliced.trim().to_owned();
         if written.is_empty() {
             return Err(unwritable(format!("the {what} is empty")));
         }
@@ -607,7 +607,7 @@ fn last_time_of(action: &Action) -> SimTime {
         Action::Stop(stop) => stop.depart.unwrap_or(0.0),
         _ => 0.0,
     };
-    js::max(base, depart)
+    numbers::max(base, depart)
 }
 
 fn fits_railos(repeat: Repeat, service: &Service) -> bool {
@@ -615,7 +615,7 @@ fn fits_railos(repeat: Repeat, service: &Service) -> bool {
         .actions
         .iter()
         .map(last_time_of)
-        .fold(f64::NEG_INFINITY, js::max);
+        .fold(f64::NEG_INFINITY, numbers::max);
     let tail_digits = {
         let start = service.reference.len().saturating_sub(2);
         service
@@ -672,7 +672,10 @@ fn write_start_time(start_time: SimTime, warnings: &mut Vec<String>) -> String {
     } else {
         start_time
     };
-    let fitted = whole_minute(js::min(END_OF_TIME - 60.0, js::max(0.0, safe_start)));
+    let fitted = whole_minute(numbers::min(
+        END_OF_TIME - 60.0,
+        numbers::max(0.0, safe_start),
+    ));
     let clock = format_sim_time(fitted, false);
     if fitted != start_time {
         warnings.push(format!(

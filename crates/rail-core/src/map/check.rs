@@ -15,7 +15,7 @@ use super::serialized::{
     SERIALIZED_MAP_VERSION, SerializedMap, SerializedNamedElement, SerializedParapet,
     SerializedText, SerializedTrack,
 };
-use crate::js;
+use crate::numbers;
 use crate::track::{Subtype, TrackKind};
 use crate::yaml;
 
@@ -31,7 +31,7 @@ fn as_javascript_string(value: &Value) -> String {
     match value {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.as_f64().map_or_else(String::new, js::number_to_string),
+        Value::Number(n) => n.as_f64().map_or_else(String::new, numbers::to_text),
         Value::String(s) => s.clone(),
         Value::Array(items) => items
             .iter()
@@ -88,7 +88,7 @@ fn read_whole_numbers(file: &mut Map<String, Value>, problems: &mut Vec<String>)
                         "{list}.{i}.{key}: A cell must be a whole number from {} to {}, not {}.",
                         i32::MIN,
                         i32::MAX,
-                        js::number_to_string(n)
+                        numbers::to_text(n)
                     ));
                     // why: already reported, so the reading that follows must not report it again.
                     *value = Value::from(0);

@@ -2,7 +2,7 @@
 //!
 //! why: RailOS §11, so the list is worth watching when they are off the screen.
 
-use rail_core::js;
+use rail_core::numbers;
 use rail_sim::types::TrainId;
 use rail_sim::view_types::{ActionPlace, Due, SimView, TrainView};
 
@@ -25,7 +25,7 @@ pub fn due_label(due: Due) -> String {
     match due {
         Due::Now => "Now".to_owned(),
         Due::Minutes(0.0) => "<1 min".to_owned(),
-        Due::Minutes(minutes) => format!("{} min", js::number_to_string(minutes)),
+        Due::Minutes(minutes) => format!("{} min", numbers::to_text(minutes)),
     }
 }
 

@@ -1,6 +1,6 @@
 //! The timetable clock: its step, its speeds and what may move it.
 
-use rail_core::js;
+use rail_core::numbers;
 
 use crate::types::RunState;
 
@@ -40,8 +40,8 @@ pub fn clock_speed_log_text(speed: f64) -> Option<&'static str> {
 
 /// why: matches RailOS `InterfaceUnit.cpp:20092-20111`.
 pub fn clock_jump_log_text(minutes: f64) -> String {
-    let hours = js::number_to_string((minutes / 60.0).floor());
-    let mins = js::number_to_string(minutes % 60.0);
+    let hours = numbers::to_text((minutes / 60.0).floor());
+    let mins = numbers::to_text(minutes % 60.0);
     if hours == "0" {
         format!("Timetable clock incremented by {mins}m")
     } else if mins == "0" {

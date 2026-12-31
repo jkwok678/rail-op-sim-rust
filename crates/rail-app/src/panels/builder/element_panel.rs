@@ -10,8 +10,8 @@ use gpui_kit::{
     *,
 };
 use rail_core::{
-    js,
     map::RailMap,
+    numbers,
     timetable::Cell,
     track::{SignalAspect, TrackKind},
 };
@@ -70,14 +70,14 @@ fn snapshot_of(map: &RailMap, cell: Cell, revision: u64) -> Option<ElementSnapsh
             let info = build_track_info(track);
             let has_secondary = info.secondary_speed.is_some();
             let values = TrackValues {
-                main_speed: js::number_to_string(info.main_speed),
-                main_length: js::number_to_string(info.main_length),
+                main_speed: numbers::to_text(info.main_speed),
+                main_length: numbers::to_text(info.main_length),
                 secondary_speed: info
                     .secondary_speed
-                    .map_or_else(String::new, js::number_to_string),
+                    .map_or_else(String::new, numbers::to_text),
                 secondary_length: info
                     .secondary_length
-                    .map_or_else(String::new, js::number_to_string),
+                    .map_or_else(String::new, numbers::to_text),
             };
             let track_aspect = (track.kind() == TrackKind::Signal)
                 .then(|| track.aspect())

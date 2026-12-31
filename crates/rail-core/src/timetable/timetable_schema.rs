@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use super::serialization::SERIALIZED_TIMETABLE_VERSION;
 use super::time::try_parse_sim_time;
 use super::types::{ActionKind, Timetable, TimetableComment};
-use crate::js;
+use crate::numbers;
 
 /// why: its own type so callers can tell a bad timetable file from a bug.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -275,7 +275,7 @@ impl Checker {
             None => self.expected("a number"),
             Some(n) if n.fract() != 0.0 => self.expected("a whole number"),
             Some(n) if n.abs() > limit => {
-                self.report(format!("must be within {}", js::number_to_string(limit)));
+                self.report(format!("must be within {}", numbers::to_text(limit)));
             }
             // why: the web app has one kind of number, so `34.0` is as good as `34`.
             Some(n) => *value = Value::from(n as i64),
@@ -328,7 +328,7 @@ fn as_javascript_string(value: &Value) -> String {
     match value {
         Value::Null => "null".to_owned(),
         Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.as_f64().map_or_else(String::new, js::number_to_string),
+        Value::Number(n) => n.as_f64().map_or_else(String::new, numbers::to_text),
         Value::String(s) => s.clone(),
         Value::Array(items) => {
             let items: Vec<_> = items

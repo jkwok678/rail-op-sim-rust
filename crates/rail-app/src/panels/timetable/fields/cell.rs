@@ -10,7 +10,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use rail_core::{js, timetable::Cell};
+use rail_core::timetable::Cell;
 
 use super::{FieldEvent, boxed, column, flagged, input_of, label_line, set_text};
 use crate::panels::builder::value_fields::number;
@@ -94,7 +94,7 @@ impl CellField {
         self.value = Some(value);
         for (input, wanted) in [(&self.x, value.gx), (&self.y, value.gy)] {
             let text = input.read(cx).value();
-            if js::trim(&text).is_empty() || coordinate(&text) != Some(wanted) {
+            if text.trim().is_empty() || coordinate(&text) != Some(wanted) {
                 set_text(input, wanted.to_string(), window, cx);
             }
         }
@@ -114,7 +114,7 @@ impl CellField {
                 let text = input.read(cx).value();
                 if let (Some(n), Some(mut cell)) = (coordinate(&text), self.value) {
                     // why: a cleared box is a 0 in the web app, and shows it.
-                    if js::trim(&text).is_empty() {
+                    if text.trim().is_empty() {
                         set_text(input, n.to_string(), window, cx);
                     }
                     match axis {

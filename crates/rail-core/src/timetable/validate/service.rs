@@ -1,7 +1,6 @@
 //! The checks on one service: its name, repeat, shape and train.
 
 use super::{At, IssueCode, IssueList, is_within, joins, last_index, times};
-use crate::js;
 use crate::timetable::types::{
     ActionKind, FINISH_KINDS, MAX_SERVICE_REF_LENGTH, Repeat, START_KINDS, Service, Timetable,
     creates_train, is_finish_action, is_start_action,
@@ -22,7 +21,7 @@ pub(super) fn validate_service(tt: &Timetable, service: &Service, out: &mut Issu
 
 fn validate_ref(reference: &str, out: &mut IssueList) {
     let at = At::Service(reference);
-    if js::trim(reference).is_empty() {
+    if reference.trim().is_empty() {
         out.error(IssueCode::EmptyRef, "A service has no headcode.", at);
     } else if reference.encode_utf16().count() > MAX_SERVICE_REF_LENGTH {
         out.error(

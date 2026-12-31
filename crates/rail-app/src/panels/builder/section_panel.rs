@@ -11,7 +11,7 @@ use gpui_kit::{
     *,
 };
 use rail_core::{
-    js,
+    numbers,
     timetable::Cell,
     track::{
         DEFAULT_MAIN_LENGTH, DEFAULT_MAIN_SPEED, DEFAULT_SECONDARY_LENGTH, DEFAULT_SECONDARY_SPEED,
@@ -146,7 +146,7 @@ impl UnitConverter {
             self.updating = true;
             Self::set_input(
                 &self.mph,
-                js::number_to_string(round1(n * MPH_PER_KMH)),
+                numbers::to_text(round1(n * MPH_PER_KMH)),
                 window,
                 cx,
             );
@@ -163,7 +163,7 @@ impl UnitConverter {
             self.updating = true;
             Self::set_input(
                 &self.kmh,
-                js::number_to_string(round1(n / MPH_PER_KMH)),
+                numbers::to_text(round1(n / MPH_PER_KMH)),
                 window,
                 cx,
             );
@@ -192,14 +192,14 @@ impl UnitConverter {
         let m = if field == LengthField::Metres {
             n
         } else {
-            js::round(n * field.factor_to_metres())
+            (n * field.factor_to_metres()).round()
         };
         let total_yards = m / M_PER_YARD;
         let total_chains = total_yards / YARDS_PER_CHAIN;
-        let ch = js::number_to_string(round1(total_chains));
-        let yd = js::number_to_string(round1(total_yards));
-        let mi = js::number_to_string(round1(total_chains / CHAINS_PER_MILE));
-        let m_text = js::number_to_string(m);
+        let ch = numbers::to_text(round1(total_chains));
+        let yd = numbers::to_text(round1(total_yards));
+        let mi = numbers::to_text(round1(total_chains / CHAINS_PER_MILE));
+        let m_text = numbers::to_text(m);
 
         self.updating = true;
         if field != LengthField::Metres {
@@ -373,25 +373,23 @@ impl SectionPanel {
         if let Some(metrics) = metrics {
             let previous = self.fields.read(cx).values(cx);
             let (secondary_speed, secondary_length) = match metrics.first_secondary {
-                Some((speed, length)) => {
-                    (js::number_to_string(speed), js::number_to_string(length))
-                }
+                Some((speed, length)) => (numbers::to_text(speed), numbers::to_text(length)),
                 None => (
                     if previous.secondary_speed.is_empty() {
-                        js::number_to_string(DEFAULT_SECONDARY_SPEED)
+                        numbers::to_text(DEFAULT_SECONDARY_SPEED)
                     } else {
                         previous.secondary_speed
                     },
                     if previous.secondary_length.is_empty() {
-                        js::number_to_string(DEFAULT_SECONDARY_LENGTH)
+                        numbers::to_text(DEFAULT_SECONDARY_LENGTH)
                     } else {
                         previous.secondary_length
                     },
                 ),
             };
             let values = TrackValues {
-                main_speed: js::number_to_string(metrics.first_main_speed),
-                main_length: js::number_to_string(metrics.total_length),
+                main_speed: numbers::to_text(metrics.first_main_speed),
+                main_length: numbers::to_text(metrics.total_length),
                 secondary_speed,
                 secondary_length,
             };
@@ -453,10 +451,10 @@ impl SectionPanel {
             cx.notify();
         });
         let values = TrackValues {
-            main_speed: js::number_to_string(DEFAULT_MAIN_SPEED),
-            main_length: js::number_to_string(DEFAULT_MAIN_LENGTH * count as f64),
-            secondary_speed: js::number_to_string(DEFAULT_SECONDARY_SPEED),
-            secondary_length: js::number_to_string(DEFAULT_SECONDARY_LENGTH),
+            main_speed: numbers::to_text(DEFAULT_MAIN_SPEED),
+            main_length: numbers::to_text(DEFAULT_MAIN_LENGTH * count as f64),
+            secondary_speed: numbers::to_text(DEFAULT_SECONDARY_SPEED),
+            secondary_length: numbers::to_text(DEFAULT_SECONDARY_LENGTH),
         };
         self.fields.update(cx, |fields, cx| {
             fields.set(&values, has_secondary, window, cx);
@@ -613,7 +611,7 @@ impl SectionPanel {
             .test_support();
 
         let labels = stops.iter().enumerate().map(|(i, stop)| {
-            let text = js::number_to_string(stop.value);
+            let text = numbers::to_text(stop.value);
             div()
                 .id(SharedString::from(format!("heatmap-stop-{i}")))
                 .aria_label(SharedString::from(format!(
@@ -755,7 +753,7 @@ impl SectionPanel {
                 "Red",
                 format!(
                     "speed differs from {} km/h",
-                    js::number_to_string(DEFAULT_MAIN_SPEED)
+                    numbers::to_text(DEFAULT_MAIN_SPEED)
                 ),
             ),
             (
@@ -763,7 +761,7 @@ impl SectionPanel {
                 "Yellow",
                 format!(
                     "length differs from {} m",
-                    js::number_to_string(DEFAULT_MAIN_LENGTH)
+                    numbers::to_text(DEFAULT_MAIN_LENGTH)
                 ),
             ),
             (
@@ -775,8 +773,8 @@ impl SectionPanel {
         ];
         let description = format!(
             "While a section is selected, track on the map is coloured by how it differs from the defaults ({} km/h, {} m per track):",
-            js::number_to_string(DEFAULT_MAIN_SPEED),
-            js::number_to_string(DEFAULT_MAIN_LENGTH),
+            numbers::to_text(DEFAULT_MAIN_SPEED),
+            numbers::to_text(DEFAULT_MAIN_LENGTH),
         );
         div()
             .id("track-status-legend")
@@ -836,7 +834,7 @@ impl SectionPanel {
         let summary = format!(
             "{} selected \u{2014} total {} m",
             plural(metrics.count, "track"),
-            js::number_to_string(metrics.total_length),
+            numbers::to_text(metrics.total_length),
         );
         let range = format!(
             "Start ({}, {}) \u{2192} End ({}, {})",
@@ -1011,7 +1009,7 @@ impl SectionPanel {
 }
 
 fn parse_non_negative(raw: &str) -> Option<f64> {
-    let text = js::trim(raw);
+    let text = raw.trim();
     if text.is_empty() {
         return Some(0.0);
     }
@@ -1030,7 +1028,7 @@ fn parse_section_edit_payload(
         return None;
     }
     // why: a short total over many tracks rounds to 0, and no track may be 0 m long.
-    let main_length = js::max(1.0, js::round(main_total / track_count as f64));
+    let main_length = numbers::max(1.0, (main_total / track_count as f64).round());
     let secondary = has_secondary
         .then(|| parse_positive_pair(&values.secondary_speed, &values.secondary_length))
         .flatten();

@@ -6,7 +6,7 @@ use super::locations::CellInfo;
 use super::time::SimTime;
 use super::types::{Action, Cell, Split};
 use super::workings::{Place, Working, WorkingEvent, event_end_time};
-use crate::js;
+use crate::numbers;
 
 /// why: RailOS puts the other headcode after the words in its text list, but beside the time in its spreadsheet, so it is kept apart.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,7 +42,7 @@ fn created_words(rear: Cell, place: &str, lookup: &impl Fn(Cell) -> CellInfo) ->
 /// why: RailOS writes "front" for a rear split as well, which is its mistake.
 fn split_words(end: &str, split: &Split, place: &str) -> String {
     let [mass, power] = [split.mass_percent, split.power_percent]
-        .map(|percent| js::number_to_string(percent.unwrap_or(50.0)));
+        .map(|percent| numbers::to_text(percent.unwrap_or(50.0)));
     format!("Splits from {end} [mass%-power% = {mass}-{power}] at {place} to form")
 }
 
@@ -93,7 +93,7 @@ fn words_for(
         Action::ChangeDescription(_) => format!("Changes description at {place}"),
         Action::ChangeMaxSpeed(a) => format!(
             "Change maximum speed to {} at {place}",
-            js::number_to_string(a.max_speed_kmh)
+            numbers::to_text(a.max_speed_kmh)
         ),
         Action::FinishNewService(_) => forms_new_service(),
         Action::FinishJoin(_) => format!("At {place} joins"),
